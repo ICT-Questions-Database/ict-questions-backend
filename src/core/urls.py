@@ -12,5 +12,4 @@ urlpatterns = [
     path(f"api/{settings.API_MAJOR}/auth/", include("apps.authentication.urls")),
     path(f"api/{settings.API_MAJOR}/questions/", include("apps.questions.urls")),
     path(f"api/{settings.API_MAJOR}/exams/", include("apps.exams.urls")),
-    path(f"api/{settings.API_MAJOR}/submissions/", include("apps.submissions.urls")),
 ]
