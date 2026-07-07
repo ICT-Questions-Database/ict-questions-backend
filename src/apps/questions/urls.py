@@ -1,13 +1,44 @@
-from django.urls import path
-from .views import QuestionViewSet, AlternativeViewSet, CorrectAnswersSourcesViewSet
+from rest_framework.routers import DefaultRouter
+from .views import (
+    QuestionViewSet,
+    PendingQuestionsViewSet,
+    ReviewQuestionsViewSet,
+    AlternativeViewSet,
+    CorrectAnswersSourcesViewSet,
+)
 
-urlpatterns = [
-    path("", QuestionViewSet.as_view({"post": "create", "get": "list"})),
-    path("<int:pk>/", QuestionViewSet.as_view({"delete": "destroy", "put": "update", "patch": "partial_update"})),
+router = DefaultRouter()
 
-    path("alternatives/", AlternativeViewSet.as_view({"post": "create"})),
-    path("alternatives/<int:pk>/", AlternativeViewSet.as_view({"delete": "destroy", "put": "update", "patch": "partial_update"})),
+router.register(
+    r"correct-answers-source",
+    CorrectAnswersSourcesViewSet,
+    basename="correct-answers-sources"
+)
 
-    path("correct_answers_sources/", CorrectAnswersSourcesViewSet.as_view({"post": "create"})),
-    path("correct_answers_sources/<int:pk>/", CorrectAnswersSourcesViewSet.as_view({"delete": "destroy", "put": "update", "patch": "partial_update"})),
-]
+router.register(
+    r"alternatives",
+    AlternativeViewSet,
+    basename="alternatives"
+)
+
+router.register(
+    r"my-pending",
+    PendingQuestionsViewSet,
+    basename="my-pending-questions"
+)
+
+router.register(
+    r"review",
+    ReviewQuestionsViewSet,
+    basename="review-questions"
+)
+
+# Empty prefix must be registered last so its detail route
+# (^(?P<pk>[^/.]+)/$) doesn't shadow the routes above.
+router.register(
+    r"",
+    QuestionViewSet,
+    basename="questions"
+)
+
+urlpatterns = router.urls
