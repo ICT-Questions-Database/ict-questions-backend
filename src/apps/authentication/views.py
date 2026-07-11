@@ -18,8 +18,7 @@ class RegisterView(CreateAPIView):
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-
-        user = serializer.save()
+        self.perform_create(serializer)
 
         return Response(
             {
@@ -30,6 +29,9 @@ class RegisterView(CreateAPIView):
             },
             status=201,
         )
+    
+    def perform_create(self, serializer):
+        serializer.save()
     
 
 @login_schema
