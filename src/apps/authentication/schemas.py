@@ -8,7 +8,7 @@ from utils.serializers import MessageResponseSerializer
 register_schema = extend_schema_view(
     post=extend_schema(
         summary="Registra um usuário no sistema",
-        description="Registra um usuário e gera os tokens de autenticação JWT",
+        description="Registra um usuário. A conta fica inativa até a confirmação por e-mail.",
         responses={
             201: MessageResponseSerializer,
         },
