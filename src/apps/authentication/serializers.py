@@ -79,6 +79,19 @@ class UserLogoutSerializer(Serializer):
             )
 
         return value
-    
+
+    def validate(self, attrs):
+        request = self.context.get("request")
+        token_user_id = self.token.payload.get("user_id")
+
+        if request is None or str(token_user_id) != str(request.user.id):
+            raise GenericError(
+                status_code=403,
+                detail="Token não pertence ao usuário autenticado.",
+                code="token_owner_mismatch"
+            )
+
+        return attrs
+
     def save(self, **kwargs):
         self.token.blacklist()

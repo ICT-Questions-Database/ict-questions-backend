@@ -123,3 +123,25 @@ class AuthTests(APITestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
         response = self.client.post(self.logout_url, {"refresh_token": "not-a-token"}, format="json")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_logout_rejects_token_from_another_user(self):
+        # refresh token pertence ao self.user
+        victim_refresh = self._login().data["tokens"]["refresh"]
+
+        # outro usuário autenticado tenta invalidar o token da vítima
+        User.objects.create_user(
+            email="attacker@example.com",
+            name="Attacker",
+            password="password123",
+            is_active=True,
+        )
+        attacker_access = self._login(
+            email="attacker@example.com", password="password123"
+        ).data["tokens"]["access"]
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {attacker_access}")
+        response = self.client.post(
+            self.logout_url, {"refresh_token": victim_refresh}, format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.data["detail"]["code"], "token_owner_mismatch")
