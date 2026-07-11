@@ -5,6 +5,7 @@ from rest_framework.serializers import (
     CharField,
 )
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.exceptions import TokenError
 from django.contrib.auth import authenticate
 
 from apps.users.models import User
@@ -69,8 +70,8 @@ class UserLogoutSerializer(Serializer):
 
     def validate_refresh_token(self, value):
         try:
-            RefreshToken(value)
-        except Exception:
+            self.token = RefreshToken(value)
+        except TokenError:
             raise GenericError(
                 status_code=400,
                 detail="Token inválido.",
@@ -78,3 +79,6 @@ class UserLogoutSerializer(Serializer):
             )
 
         return value
+    
+    def save(self, **kwargs):
+        self.token.blacklist()
