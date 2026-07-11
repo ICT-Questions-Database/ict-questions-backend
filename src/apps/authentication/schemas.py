@@ -1,8 +1,26 @@
+from rest_framework.serializers import Serializer, CharField
 from drf_spectacular.utils import (
     extend_schema_view,
     extend_schema,
 )
 from utils.serializers import MessageResponseSerializer
+from apps.users.serializers import UserSerializer
+
+
+class TokenPairSerializer(Serializer):
+    access = CharField()
+    refresh = CharField()
+
+
+class RegisterResponseSerializer(Serializer):
+    message = CharField()
+    data = UserSerializer()
+
+
+class LoginResponseSerializer(Serializer):
+    message = CharField()
+    data = UserSerializer()
+    tokens = TokenPairSerializer()
 
 
 register_schema = extend_schema_view(
@@ -10,7 +28,7 @@ register_schema = extend_schema_view(
         summary="Registra um usuário no sistema",
         description="Registra um usuário. A conta fica inativa até a confirmação por e-mail.",
         responses={
-            201: MessageResponseSerializer,
+            201: RegisterResponseSerializer,
         },
     )
 )
@@ -21,7 +39,7 @@ login_schema = extend_schema_view(
         summary="Autentica o usuário no sistema",
         description="Faz a autenticação do usuário e devolve os tokens",
         responses={
-            200: MessageResponseSerializer,
+            200: LoginResponseSerializer,
         },
     )
 )
