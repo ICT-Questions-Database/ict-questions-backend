@@ -15,8 +15,8 @@ from utils.enums import Track, Level, Status
 
 
 class QuestionSubmission(Model):
-    submitted_by = ForeignKey(settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, related_name="submitted_questions")
-    reviewed_by = ForeignKey(settings.AUTH_USER_MODEL, on_delete=SET_NULL, blank=True, null=True, related_name="reviewed_questions")
+    submitted_by = ForeignKey(settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, related_name="submitted_question_drafts")
+    reviewed_by = ForeignKey(settings.AUTH_USER_MODEL, on_delete=SET_NULL, blank=True, null=True, related_name="reviewed_question_submissions")
     text = TextField()
     track = CharField(max_length=50, choices=Track.choices)
     level = CharField(max_length=4, choices=Level.choices)
