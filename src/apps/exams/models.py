@@ -7,17 +7,13 @@ from django.db.models import (
     DateTimeField,
     DurationField,
     CASCADE,
+    SET_NULL
 )
-from apps.questions.models import Question
+from apps.questions.models import Question, Track, Subject
 from django.conf import settings
 
 
 class ExamAttempt(Model):
-    class Track(TextChoices):
-        CLOUD = "cloud", "Cloud"
-        NETWORK = "network", "Network"
-        COMPUTING = "computing", "Computing"
-
     class Level(TextChoices):
         HCIA = "hcia", "HCIA"
         HCIP = "hcip", "HCIP"
@@ -25,7 +21,7 @@ class ExamAttempt(Model):
 
     user = ForeignKey(settings.AUTH_USER_MODEL, on_delete=CASCADE)
     grade = FloatField()
-    track = CharField(max_length=50, choices=Track.choices)
+    track = ForeignKey(Track, on_delete=CASCADE) 
     level = CharField(max_length=4, choices=Level.choices)
 
     start_date = DateTimeField(auto_now_add=True)
@@ -39,6 +35,7 @@ class ExamAttempt(Model):
 class ExamQuestion(Model):
     exam_attempt = ForeignKey(ExamAttempt, on_delete=CASCADE)
     question = ForeignKey(Question, on_delete=CASCADE)
+    subject = ForeignKey(Subject, on_delete=SET_NULL, null=True, blank=True)
 
     class Meta:
         db_table = "exam_questions"
