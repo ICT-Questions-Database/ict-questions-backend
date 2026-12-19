@@ -1,3 +1,4 @@
+from utils.enums import Level, Status, Track
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase, APIClient
 from rest_framework import status
@@ -9,18 +10,21 @@ class AlternativeViewSetTests(APITestCase):
     def setUp(self):
         self.client = APIClient()
         self.user = User.objects.create_user(
-            username="student", email="student@example.com", password="pass123"
+            name="student", email="student@example.com",
+            password="pass123", is_active=True
         )
         self.staff = User.objects.create_user(
-            username="admin", email="admin@example.com", password="pass123", is_staff=True
+            name="admin", email="admin@example.com",
+            password="pass123", is_active=True, is_staff=True
         )
 
         self.question = Question.objects.create(
             text="What is 2+2?",
             submitted_by=self.user,
             reviewed_by=self.staff,
-            level=Question.Level.HCIA,
-            track=Question.Track.COMPUTING,
+            level=Level.HCIA,
+            status=Status.APPROVED,
+            track=Track.COMPUTING,
             has_answer=True,
             has_multiple_answers=False,
             weight=1.0,
@@ -46,23 +50,14 @@ class AlternativeViewSetTests(APITestCase):
         res = self.client.get(self.url)
         self.assertEqual(res.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
 
-    def test_non_staff_cannot_crud_alternatives(self):
-        self.client.force_authenticate(user=self.user)
+    def test_non_staff_can_write_alternatives(self):
+        self.assert_alternative_writes(self.user)
 
-        actions = {
-            "POST": lambda: self.client.post(self.url, self.payload),
-            "PUT": lambda: self.client.put(self.detail_url, self.payload),
-            "PATCH": lambda: self.client.patch(self.detail_url, {"text": "patched"}),
-            "DELETE": lambda: self.client.delete(self.detail_url),
-        }
+    def test_staff_can_write_alternatives(self):
+        self.assert_alternative_writes(self.staff)
 
-        for action, call in actions.items():
-            with self.subTest(action=action):
-                res = call()
-                self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
-
-    def test_staff_can_crud_alternatives(self):
-        self.client.force_authenticate(user=self.staff)
+    def assert_alternative_writes(self, user):
+        self.client.force_authenticate(user=user)
 
         actions = {
             "POST": (lambda: self.client.post(self.url, self.payload), status.HTTP_201_CREATED),

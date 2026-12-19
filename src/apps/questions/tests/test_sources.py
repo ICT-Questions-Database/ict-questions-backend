@@ -1,3 +1,5 @@
+from django.urls import reverse
+from utils.enums import Level, Status, Track
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 from rest_framework import status
@@ -8,16 +10,19 @@ User = get_user_model()
 
 class CorrectAnswersSourcesViewSetTests(APITestCase):
     def setUp(self):
-        self.user = User.objects.create_user(username="testuser", password="testpass")
+        self.user = User.objects.create_user(
+            name="testuser", email="testuser@example.com", password="testpass", is_active=True
+        )
 
         self.question = Question.objects.create(
             submitted_by=self.user,
             reviewed_by=self.user,
             text="What is 2+2",
-            level=Question.Level.HCIA,
+            level=Level.HCIA,
+            status=Status.APPROVED,
             has_answer=True,
             has_multiple_answers=False,
-            track=Question.Track.CLOUD,
+            track=Track.CLOUD,
             weight=1.0,
         )
 
@@ -32,8 +37,13 @@ class CorrectAnswersSourcesViewSetTests(APITestCase):
             source="http://example.com"
         )
 
-        self.list_url = "/api/v1/questions/correct_answers_sources/"
-        self.detail_url = f"/api/v1/questions/correct_answers_sources/{self.source.id}/"
+        self.staff = User.objects.create_user(
+            name="Admin", email="admin@example.com", is_active=True, is_staff=True
+        )
+        self.list_url = reverse("correct-answers-sources-list")
+        detail = reverse("correct-answers-sources-detail", args=[self.source.pk])
+        self.detail_url = f"{detail}?question_id={self.question.pk}"
+        self.payload = {"alternative": self.alternative.pk, "source": "https://new.com"}
 
     def auth_as(self, user):
         self.client.force_authenticate(user=user)
@@ -42,20 +52,23 @@ class CorrectAnswersSourcesViewSetTests(APITestCase):
         res = self.client.get(self.detail_url)
         self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
 
-    def test_get_collection_not_allowed(self):
+    def test_list_without_question_returns_empty(self):
         self.auth_as(self.user)
         res = self.client.get(self.list_url)
-        self.assertEqual(res.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data, [])
 
-    def test_retrieve_source_not_allowed(self):
+    def test_retrieve_source_for_question(self):
         self.auth_as(self.user)
         res = self.client.get(self.detail_url)
-        self.assertEqual(res.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["id"], self.source.pk)
 
     def test_non_staff_cannot_crud(self):
         self.auth_as(self.user)
 
         actions = {
+            "POST": lambda: self.client.post(self.list_url, self.payload),
             "DELETE": lambda: self.client.delete(self.detail_url),
             "PUT": lambda: self.client.put(self.detail_url, data={"source": "http://new.com"}),
             "PATCH": lambda: self.client.patch(self.detail_url, data={"source": "http://new.com"}),
@@ -67,13 +80,13 @@ class CorrectAnswersSourcesViewSetTests(APITestCase):
                 self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
 
-    def test_staff_can_crud_question(self):
+    def test_staff_can_write_sources(self):
         self.client.force_authenticate(user=self.staff)
 
         actions = {
-            "POST": (lambda: self.client.post(self.url, self.payload), status.HTTP_201_CREATED),
+            "POST": (lambda: self.client.post(self.list_url, self.payload), status.HTTP_201_CREATED),
             "PUT": (lambda: self.client.put(self.detail_url, self.payload), status.HTTP_200_OK),
-            "PATCH": (lambda: self.client.patch(self.detail_url, {"text": "patched"}), status.HTTP_200_OK),
+            "PATCH": (lambda: self.client.patch(self.detail_url, {"source": "https://patched.com"}), status.HTTP_200_OK),
             "DELETE": (lambda: self.client.delete(self.detail_url), status.HTTP_204_NO_CONTENT),
         }
 
