@@ -3,12 +3,14 @@ from rest_framework.serializers import (
     Serializer,
     EmailField,
     CharField,
-    ValidationError,
 )
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.exceptions import TokenError
 from django.contrib.auth import authenticate
+
 from apps.users.models import User
 from utils.validators import validate_unique_email
+from utils.errors import GenericError
 
 
 class UserRegistrationSerializer(ModelSerializer):
@@ -46,15 +48,17 @@ class UserLoginSerializer(Serializer):
         user = authenticate(username=email, password=password)
 
         if not user:
-            raise ValidationError(
+            raise GenericError(
+                status_code=401,
                 detail="Credenciais inválidas.",
-                code="invalid"
+                code="invalid_credentials"
             )
         
         if not user.is_active:
-            raise ValidationError(
+            raise GenericError(
+                status_code=403,
                 detail="Conta inativa ou não verificada.",
-                code="invalid"
+                code="account_inactive"
             )
         
         attrs["user"] = user
@@ -66,8 +70,28 @@ class UserLogoutSerializer(Serializer):
 
     def validate_refresh_token(self, value):
         try:
-            RefreshToken(value)
-        except Exception:
-            raise ValidationError("Token inválido.")
+            self.token = RefreshToken(value)
+        except TokenError:
+            raise GenericError(
+                status_code=400,
+                detail="Token inválido.",
+                code="invalid_token"
+            )
 
         return value
+
+    def validate(self, attrs):
+        request = self.context.get("request")
+        token_user_id = self.token.payload.get("user_id")
+
+        if request is None or str(token_user_id) != str(request.user.id):
+            raise GenericError(
+                status_code=403,
+                detail="Token não pertence ao usuário autenticado.",
+                code="token_owner_mismatch"
+            )
+
+        return attrs
+
+    def save(self, **kwargs):
+        self.token.blacklist()

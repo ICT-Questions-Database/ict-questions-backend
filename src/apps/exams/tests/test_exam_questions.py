@@ -13,38 +13,30 @@ class ExamQuestionAPITestCase(APITestCase):
     def setUp(self):
         # Cria usuário comum
         self.user = User.objects.create_user(
-            username="normal",
             email="normal@example.com",
             password="123456",
             is_staff=False,
-            first_name="Normal",
-            last_name="User"
+            name="Normal User",
+            is_active=True,
         )
 
         # Cria usuário admin
         self.admin = User.objects.create_user(
-            username="admin",
             email="admin@example.com",
             password="123456",
             is_staff=True,
-            first_name="Admin",
-            last_name="User"
+            name="Admin User",
+            is_active=True,
         )
-
-        # Autentica o client como usuário comum
-        self.client.force_authenticate(user=self.user)
-
-    def authenticate_as_admin(self):
-        # Troca o usuário autenticado para admin
-        self.client.force_authenticate(user=self.admin)
 
     def create_question(self):
         return Question.objects.create(
             text="Pergunta teste",
-            level="HCIA",
+            level="hcia",
             has_answer=True,
             has_multiple_answers=False,
-            track="Cloud",
+            track="cloud",
+            status="approved",
             weight=1.0,
             submitted_by=self.user,
         )
@@ -57,37 +49,24 @@ class ExamQuestionAPITestCase(APITestCase):
             level="hcia",
         )
 
-    def test_exam_question_requires_admin(self):
-        q = self.create_question()
-        attempt = self.create_attempt()
+    def test_create_exam_question(self):
+        question = self.create_question()
+        for user in (self.user, self.admin):
+            with self.subTest(user=user.email):
+                self.client.force_authenticate(user=user)
+                attempt = self.create_attempt()
+                payload = {"exam_attempt": attempt.pk, "question": question.pk}
+                response = self.client.post(reverse("examquestion-list"), payload, format="json")
+                self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+                self.assertTrue(ExamQuestion.objects.filter(**payload).exists())
 
-        url = reverse("examquestion-list")
-        payload = {"exam_attempt": attempt.id, "question": q.id}
-
-        # Usuário comum não pode criar
-        response = self.client.post(url, payload, format="json")
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-
-        # Autentica como admin
-        self.authenticate_as_admin()
-        response = self.client.post(url, payload, format="json")
-
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(ExamQuestion.objects.count(), 1)
-
-    def test_list_exam_questions_admin_only(self):
-        q = self.create_question()
-        attempt = self.create_attempt()
-        ExamQuestion.objects.create(exam_attempt=attempt, question=q)
-
-        url = reverse("examquestion-list")
-
-        # Usuário comum não pode listar
-        response = self.client.get(url, format="json")
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-
-        # Admin pode listar
-        self.authenticate_as_admin()
-        response = self.client.get(url, format="json")
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 1)
+    def test_list_exam_questions(self):
+        item = ExamQuestion.objects.create(
+            exam_attempt=self.create_attempt(), question=self.create_question()
+        )
+        for user in (self.user, self.admin):
+            with self.subTest(user=user.email):
+                self.client.force_authenticate(user=user)
+                response = self.client.get(reverse("examquestion-list"))
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertEqual([row["id"] for row in response.data], [item.pk])

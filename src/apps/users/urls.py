@@ -7,5 +7,5 @@ from .views import (
 router = routers.DefaultRouter()
 
 urlpatterns = [
-    path("me/", UserViewSet.as_view()),
+    path("me/", UserViewSet.as_view(), name="user_profile"),
 ] + router.urls

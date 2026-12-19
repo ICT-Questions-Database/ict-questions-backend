@@ -13,7 +13,8 @@ class ExamAttemptAPITestCase(APITestCase):
     def setUp(self):
         # cria usuário de teste
         self.user = User.objects.create_user(
-            username="testuser",
+            name="testuser",
+            is_active=True,
             email="testuser@example.com",
             password="testpass"
         )
@@ -56,7 +57,7 @@ class ExamAttemptAPITestCase(APITestCase):
 
         # tentativa de outro usuário
         other = User.objects.create_user(
-            username="other",
+            name="other",
             email="other@example.com",
             password="otherpass"
         )

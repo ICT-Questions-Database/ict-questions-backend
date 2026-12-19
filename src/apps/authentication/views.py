@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.db import transaction
 from django.utils.translation import gettext_lazy as _
+
 from .serializers import UserRegistrationSerializer, UserLoginSerializer, UserLogoutSerializer
 from .schemas import register_schema, login_schema, logout_schema
 from apps.users.serializers import UserSerializer
@@ -18,8 +19,7 @@ class RegisterView(CreateAPIView):
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-
-        user = serializer.save()
+        self.perform_create(serializer)
 
         return Response(
             {
@@ -30,6 +30,9 @@ class RegisterView(CreateAPIView):
             },
             status=201,
         )
+    
+    def perform_create(self, serializer):
+        serializer.save()
     
 
 @login_schema
@@ -66,13 +69,11 @@ class LogoutView(GenericAPIView):
     def post(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-
-        refresh_token = serializer.validated_data["refresh_token"]
-
-        token = RefreshToken(refresh_token)
-        token.blacklist()
+        serializer.save()
 
         return Response(
-            {"message": "Logout realizado com sucesso."},
+            {
+                "message": _("Logout realizado com sucesso."),
+            },
             status=200
         )

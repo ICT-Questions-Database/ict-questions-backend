@@ -11,7 +11,7 @@ class EmailBackend(ModelBackend):
         except User.DoesNotExist:
             return None
         else:
-            if user.check_password(password) and self.user_can_authenticate(user):
+            if user.check_password(password):
                 return user
         return None
 

@@ -1,12 +1,15 @@
 services:
-  ict-backend:
+  backend:
     container_name: ict-backend
     build:
       context: .
     ports: 
       - "8001:8001"
     depends_on:
-      - ict-db
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     env_file:
       - ./.env.docker
     environment:
@@ -14,7 +17,7 @@ services:
     networks:
       - ict-network
 
-  ict-db:
+  postgres:
     image: postgres:17
     container_name: ict-postgres
     env_file:
@@ -38,8 +41,43 @@ services:
       retries: 3
       start_period: 40s
 
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: ict-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - ict-network
+    volumes:
+      - ict-rabbitmq:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+  
+  worker:
+    container_name: ict-worker
+    build:
+      context: .
+    command: sh -c "cd src && uv run celery -A core.celery worker --loglevel=info"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    env_file:
+      - ./.env.docker
+    environment:
+      TZ: America/Sao_Paulo
+    networks:
+      - ict-network
+
 volumes:
   ict-database:
+  ict-rabbitmq:
 
 networks:
   ict-network:
