@@ -28,8 +28,17 @@ class QuestionSerializer(ModelSerializer):
             "has_multiple_answers",
             "track",
             "weight",
+            "status",
+            "reviewed_at",
             "alternatives"
         ]
+        read_only_fields = ["status", "alternatives"]
+
+    def update(self, instance, validated_data):
+        user = self.context["request"].user
+        if not user.is_staff:
+            validated_data.pop("status", None)
+        return super().update(instance, validated_data)
 
 
 class CorrectAnswersSourcesSerializer(ModelSerializer):
