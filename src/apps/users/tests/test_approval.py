@@ -52,7 +52,7 @@ class AccountApprovalTests(APITestCase):
 
     def test_registration_to_login(self):
         self.client.force_authenticate(user=None)
-        credentials = {"email": "new@example.com", "password": "password123"}
+        credentials = {"email": "new@example.com", "password": "Coral!Meadow83"}
         response = self.client.post(reverse("register"), {
             **credentials, "name": "New", "is_active": True, "approval_status": "approved",
             "is_staff": True, "email_verified_at": timezone.now().isoformat(),

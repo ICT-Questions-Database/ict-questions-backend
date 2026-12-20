@@ -1,11 +1,9 @@
-from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
-from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from rest_framework.exceptions import ValidationError
 
 from apps.users.models import User
 from utils.errors import GenericError
+from utils.validators import validate_account_password
 
 
 class RecoveryTokenGenerator(PasswordResetTokenGenerator):
@@ -32,11 +30,7 @@ def reset_password(*, email, token, new_password):
     ):
         raise GenericError(400, "Código inválido ou expirado.", "invalid_reset_token")
 
-    try:
-        validate_password(new_password, user)
-    except DjangoValidationError as exc:
-        raise ValidationError({"new_password": exc.messages}) from exc
-
+    validate_account_password(new_password, user, "new_password")
     user.set_password(new_password)
     user.password_reset_sent_at = None
     user.session_version += 1
