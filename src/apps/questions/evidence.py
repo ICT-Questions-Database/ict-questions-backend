@@ -7,7 +7,7 @@ from PIL import Image
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 
-from utils.enums import SourceStatus
+from utils.enums import SourceStatus, Status
 from .models import Alternative, CorrectAnswersSources, Question
 
 
@@ -63,7 +63,7 @@ class EvidenceSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         author = self.context["request"].user
         alternative = validated_data["alternative"]
-        question = get_object_or_404(Question.objects.select_for_update(), pk=alternative.question_id)
+        question = get_object_or_404(Question.objects.exclude(status=Status.ARCHIVED).select_for_update(), pk=alternative.question_id)
         if not author.is_staff and (
             question.submitted_by_id != author.pk or question.status not in question.AUTHOR_EDITABLE
         ):

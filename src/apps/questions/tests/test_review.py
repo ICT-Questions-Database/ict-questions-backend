@@ -150,3 +150,131 @@ class QuestionReviewTests(APITestCase):
         question = Question.objects.get(pk=result.data["id"])
         self.assertEqual(question.submitted_by, self.admin)
         self.assertEqual(question.reviewed_by, self.admin)
+
+    def test_delete_after_resubmit_archives_content_and_history(self):
+        self.decide("reject", feedback="Fix")
+        self.client.force_authenticate(self.author)
+        self.assertEqual(self.client.post(self.mine + "resubmit/").status_code, 200)
+        pending = reverse("my-pending-questions-detail", args=[self.pk])
+        self.assertEqual(self.client.delete(pending).status_code, 204)
+        self.assertEqual(self.client.get(pending).status_code, 404)
+        self.assertEqual(self.client.get(self.mine).data["status"], "archived")
+        self.assertEqual(self.client.patch(self.mine, {"text": "Changed"}).status_code, 404)
+        self.assertEqual(self.client.post(self.mine + "resubmit/").status_code, 409)
+        self.assertEqual(self.question.alternatives.count(), 2)
+        self.assertEqual(CorrectAnswersSources.objects.count(), 1)
+        self.assertEqual(list(self.question.reviews.values_list("action", flat=True)),
+                         ["reject", "resubmit", "archive"])
+        self.assertEqual(self.question.reviews.last().actor, self.author)
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.decide("approve").status_code, 409)
+        self.assertEqual(self.client.get(reverse("review-questions-list")).data["count"], 0)
+        option = self.question.alternatives.first()
+        self.assertEqual(self.client.delete(reverse("alternatives-detail", args=[option.pk])).status_code, 404)
+        source = reverse("correct-answers-sources-detail", args=[option.sources.get().pk])
+        self.assertEqual(self.client.delete(source).status_code, 404)
+
+    def test_archive_requires_owner_and_editable_state(self):
+        url = self.mine + "archive/"
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.post(url).status_code, 404)
+        self.client.force_authenticate(self.admin)
+        self.decide("request-changes")
+        self.client.force_authenticate(self.author)
+        self.assertEqual(self.client.post(url).data["status"], "archived")
+        self.assertEqual(self.client.post(url).status_code, 404)
+        self.assertEqual(self.question.reviews.count(), 2)
+
+    def test_approved_type_change_is_atomic_and_keeps_retained_sources(self):
+        self.decide("approve")
+        first = self.question.alternatives.first()
+        self.client.put(reverse("alternatives-explanation", args=[first.pk]), {"explanation": "TCP"})
+        data = {"question_type": "single_answer", "add_alternatives": [
+            {"text": "C", "is_correct": False}, {"text": "D", "is_correct": False},
+        ]}
+        updated = self.client.patch(self.review, data, format="json")
+        self.assertEqual(updated.status_code, 200, updated.data)
+        self.assertEqual(updated.data["status"], "approved")
+        self.assertEqual(len(updated.data["alternatives"]), 4)
+        first.refresh_from_db()
+        self.assertEqual(first.explanation, "")
+        self.assertEqual(first.sources.count(), 1)
+        ids = [row["id"] for row in updated.data["alternatives"][2:]]
+        for removals in ([first.id], ids[:1], [ids[0], ids[0]], [999999]):
+            response = self.client.patch(self.review, {
+                "question_type": "true_false", "remove_alternative_ids": removals,
+            }, format="json")
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(self.question.alternatives.count(), 4)
+            self.assertEqual(first.sources.count(), 1)
+        response = self.client.patch(self.review, {
+            "question_type": "true_false", "remove_alternative_ids": ids,
+        }, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["status"], "approved")
+        self.assertEqual(self.question.alternatives.count(), 2)
+
+    def test_invalid_new_option_and_noop_edits_do_not_create_history(self):
+        item = self.question.alternatives.first()
+        result = self.client.patch(self.review, {
+            "add_alternatives": [{"text": "missing flag"}],
+        }, format="json")
+        self.assertEqual(result.status_code, 400)
+        result = self.client.patch(self.review, {
+            "alternatives": [{"id": item.pk, "text": item.text}],
+        }, format="json")
+        self.assertEqual(result.status_code, 200)
+        url = reverse("alternatives-detail", args=[item.pk])
+        self.assertEqual(self.client.patch(url, {"text": item.text}).status_code, 200)
+        self.assertFalse(self.question.reviews.exists())
+
+    def test_imported_correction_queue_and_admin_resubmission(self):
+        queue = reverse("review-questions-imported-corrections")
+        self.decide("reject", feedback="Needs work")
+        self.assertEqual(self.client.get(queue).data["count"], 0)
+        self.assertEqual(self.decide("resubmit").status_code, 404)
+        Question.objects.filter(pk=self.pk).update(submitted_by=None)
+        self.assertEqual(self.decide("resubmit").status_code, 404)
+        Question.objects.filter(pk=self.pk).update(import_key="network:1")
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get(queue).status_code, 403)
+        self.assertEqual(self.decide("resubmit").status_code, 403)
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.get(queue).data["results"][0]["id"], self.pk)
+        self.assertEqual(self.client.patch(self.review, {"text": "Corrected"}).status_code, 200)
+        self.assertEqual(self.decide("resubmit").data["status"], "pending")
+        self.assertEqual(self.decide("resubmit").status_code, 409)
+        self.assertEqual(self.client.get(queue).data["count"], 0)
+        self.assertEqual(self.decide("approve").status_code, 200)
+        self.question.refresh_from_db()
+        self.assertIsNone(self.question.submitted_by)
+        self.assertEqual(self.question.reviews.get(action="resubmit").actor, self.admin)
+
+    def test_same_evidence_does_not_reset_validation_or_authorship(self):
+        source = CorrectAnswersSources.objects.get()
+        url = reverse("correct-answers-sources-detail", args=[source.pk])
+        self.assertEqual(self.client.post(url + "review/", {"status": "validated"}).status_code, 200)
+        self.assertEqual(self.client.patch(url, {"source": source.source}).status_code, 200)
+        self.assertEqual(self.client.post(url + "review/", {"status": "validated"}).status_code, 200)
+        source.refresh_from_db()
+        self.assertEqual(source.status, "validated")
+        self.assertEqual(source.submitted_by, self.author)
+        self.assertEqual(self.question.reviews.count(), 1)
+
+    def test_preserve_alternatives_used_in_legacy_answers(self):
+        from apps.exams.models import ExamAttempt
+        from apps.users.models import UserAnswers
+
+        attempt = ExamAttempt.objects.create(user=self.other, grade=0, track="network", level="hcia")
+        item = self.question.alternatives.first()
+        answer = UserAnswers.objects.create(
+            user=self.other, question=self.question, alternative=item, exam_attempt=attempt,
+        )
+        result = self.client.patch(self.review, {
+            "remove_alternative_ids": [item.pk],
+            "add_alternatives": [{"text": "True", "is_correct": True}],
+        }, format="json")
+        self.assertEqual(result.status_code, 400)
+        answer.refresh_from_db()
+        self.assertEqual(answer.alternative, item)
+        self.assertFalse(self.question.reviews.exists())

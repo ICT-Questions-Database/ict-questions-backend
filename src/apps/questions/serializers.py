@@ -24,9 +24,33 @@ def check_format(question, *, complete=False):
         raise serializers.ValidationError({"alternatives": error.messages}) from error
 
 
+def cleared_explanation():
+    return {"explanation": "", "explanation_by": None, "explanation_at": None}
+
+
+def update_option(item, data):
+    changes = {key: data[key] for key in ("text", "is_correct")
+               if key in data and data[key] != getattr(item, key)}
+    if not changes:
+        return False
+    changes.update(cleared_explanation())
+    for field, value in changes.items():
+        setattr(item, field, value)
+    item.save(update_fields=list(changes))
+    return True
+
+
+def remove_option(item):
+    if item.useranswers_set.exists():
+        raise serializers.ValidationError({"alternatives": "Alternativa usada em resposta anterior."})
+    item.delete()
+
+
 class AlternativeSerializer(ModelSerializer):
     def validate_question(self, question):
         user = self.context["request"].user
+        if question.status == Status.ARCHIVED:
+            raise PermissionDenied()
         if not user.is_staff and (
             question.submitted_by_id != user.pk or question.status not in question.AUTHOR_EDITABLE
         ):
@@ -53,15 +77,10 @@ class AlternativeSerializer(ModelSerializer):
         question = get_object_or_404(Question.objects.select_for_update(), pk=instance.question_id)
         self.validate_question(question)
         instance = get_object_or_404(Alternative, pk=instance.pk, question=question)
-        if any(
-            key in validated_data and getattr(instance, key) != validated_data[key]
-            for key in ("text", "is_correct")
-        ):
-            validated_data.update(explanation="", explanation_by=None, explanation_at=None)
-        item = super().update(instance, validated_data)
-        check_format(question)
-        question.log_staff_edit(self.context["request"].user, [f"alternative:{item.pk}"])
-        return item
+        if update_option(instance, validated_data):
+            check_format(question)
+            question.log_staff_edit(self.context["request"].user, [f"alternative:{instance.pk}"])
+        return instance
 
     class Meta:
         model = Alternative
@@ -123,23 +142,20 @@ class QuestionSerializer(ModelSerializer):
         question = get_object_or_404(
             self.context["view"].get_queryset().select_for_update(), pk=instance.pk
         )
-        fields = [
-            key for key, value in validated_data.items()
-            if key == "alternatives" or getattr(question, key) != value
-        ]
-        question = self.update_locked(question, validated_data)
-        question.log_staff_edit(self.context["request"].user, fields)
+        changed_options = self.edit_options(question, validated_data)
+        fields = [key for key, value in validated_data.items() if getattr(question, key) != value]
+        if {"text", "question_type", "has_answer_key"}.intersection(fields):
+            question.alternatives.update(**cleared_explanation())
+        if changed_options:
+            fields.append("alternatives")
+        if fields:
+            question = super().update(question, validated_data)
+            check_format(question, complete=changed_options)
+            question.log_staff_edit(self.context["request"].user, fields)
         return question
 
-    def update_locked(self, question, validated_data, *, complete=False):
-        if any(
-            key in validated_data and getattr(question, key) != validated_data[key]
-            for key in ("text", "question_type", "has_answer_key")
-        ):
-            question.alternatives.update(explanation="", explanation_by=None, explanation_at=None)
-        question = super().update(question, validated_data)
-        check_format(question, complete=complete)
-        return question
+    def edit_options(self, question, validated_data):
+        return False
 
     class Meta:
         model = Question

@@ -38,14 +38,6 @@ question_schema = extend_schema_view(
         },
         description="Consulta com gabarito imediato. Sem gabarito, is_correct é nulo."
     ),
-    update=extend_schema(
-        summary="Update a question",
-        description="Update all fields of a question object."
-    ),
-    partial_update=extend_schema(
-        summary="Partially update a question",
-        description="Update some fields of a question object."
-    ),
 )
 
 pending_questions_schema = extend_schema_view(
@@ -66,8 +58,8 @@ pending_questions_schema = extend_schema_view(
         description="Updates a single pending question submitted by the user",
     ),
     destroy=extend_schema(
-        summary="Delete a pending question",
-        description="Deletes a single pending question submitted by the user",
+        summary="Retirar uma questão pendente",
+        description="Arquiva pendências com histórico e exclui fisicamente apenas as demais.",
     ),
 )
 
@@ -81,7 +73,7 @@ review_questions_schema = extend_schema_view(
         description="Inclui autor, evidências privadas e histórico de revisão.",
     ),
     update=extend_schema(
-        summary="Editar uma questão pendente ou aprovada",
+        summary="Editar questão pendente, aprovada ou importada para correção",
         responses=QuestionSerializer,
     ),
     partial_update=extend_schema(
@@ -94,19 +86,9 @@ ALTERNATIVE_ACCESS = "Staff or the author of a pending, rejected or returned que
 
 
 alternative_schema = extend_schema_view(
-    list=extend_schema(
-        summary="List alternatives",
-        description="Retrieve a list of alternatives. Staff users may filter by question ID using the `?question_id=` parameter.",
-        tags=["alternatives"]
-    ),
     create=extend_schema(
         summary="Create an alternative",
         description=ALTERNATIVE_ACCESS,
-        tags=["alternatives"]
-    ),
-    retrieve=extend_schema(
-        summary="Retrieve an alternative",
-        description="Retrieve a single alternative by its ID.",
         tags=["alternatives"]
     ),
     destroy=extend_schema(
