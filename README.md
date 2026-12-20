@@ -222,3 +222,18 @@ Questões aprovadas sem gabarito ou sem justificativas completas podem aparecer 
 3. Envie `POST /api/v1/questions/my-submissions/{id}/resubmit/` sem corpo. A API valida a questão, volta a `pending` e preserva as decisões anteriores. Uma questão marcada como `duplicate` não pode ser reenviada.
 
 A migration `questions.0008_question_review` incorpora decisões e feedbacks antigos como eventos `legacy`. Informações desconhecidas permanecem nulas. O histórico registra transições e campos editados, sem guardar cópias integrais de cada versão do conteúdo.
+
+### Denúncias de questões
+
+Aplique a migration `questions.0009_question_reports`. Todas as rotas abaixo exigem autenticação e usam o prefixo `/api/v1/questions/`.
+
+| Método | Rota | Uso |
+| --- | --- | --- |
+| POST | `{id}/report/` | Denunciar uma questão aprovada com `{"description":"O enunciado está incompleto"}` |
+| GET | `reports/` | Administração consulta a fila paginada, da denúncia mais antiga à mais recente |
+| GET | `reports/{id}/` | Administração consulta uma denúncia pelo ID, inclusive após encerramento |
+| POST | `reports/{id}/resolve/` | Administração encerra com `{"status":"resolved","resolution":"Enunciado corrigido"}` ou usa `dismissed` para uma denúncia improcedente |
+
+A fila usa `status=pending` por padrão. Para consultar decisões, use `?status=resolved` ou `?status=dismissed`. Apenas contas com `is_staff` acessam a fila, os detalhes e a resolução.
+
+Cada usuário pode manter uma denúncia pendente por questão. Repetir o envio enquanto ela estiver pendente ou tentar substituir uma decisão retorna HTTP 409. Após o encerramento, um novo envio cria outro registro. A justificativa da decisão é obrigatória. Para corrigir o conteúdo, use a rota de revisão separadamente. A denúncia e o encerramento preservam a publicação da questão.

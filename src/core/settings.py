@@ -201,7 +201,10 @@ REST_FRAMEWORK = {
 }
 
 SPECTACULAR_SETTINGS = {
-    "ENUM_NAME_OVERRIDES": {"ReviewStatusEnum": "utils.enums.Status"},
+    "ENUM_NAME_OVERRIDES": {
+        "ReviewStatusEnum": "utils.enums.Status",
+        "ReportStateEnum": "apps.questions.reports.ReportState",
+    },
     "TITLE": "ICT-Questions Database API",
     "DESCRIPTION": "API REST do ICT-Questions",
     "VERSION": API_VERSION,

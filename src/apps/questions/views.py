@@ -17,7 +17,9 @@ from utils.pagination import StandardResultsSetPagination
 from .evidence import EvidenceDecisionSerializer, EvidenceSerializer, ExplanationSerializer
 from .filters import QuestionFilter
 from .submissions import QuestionSubmissionSerializer, SubmissionEditSerializer
-from .models import Alternative, CorrectAnswersSources, Question
+from .models import Alternative, CorrectAnswersSources, Question, QuestionReport
+from .reports import ReportSubmissionSerializer, ReportSerializer, ResolutionSerializer
+from utils.errors import GenericError
 from .permissions import CanEditAlternative
 from .reviews import (
     Action, DuplicateSerializer, FeedbackSerializer, RejectionSerializer,
@@ -48,6 +50,64 @@ class QuestionViewSet(ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(submitted_by=self.request.user, status=Status.PENDING)
+
+    @extend_schema(responses={201: ReportSubmissionSerializer, 409: OpenApiTypes.OBJECT})
+    @action(detail=True, methods=["post"], serializer_class=ReportSubmissionSerializer, filter_backends=[])
+    def report(self, request, pk=None):
+        """Denunciar uma questão aprovada."""
+        question = self.get_object()
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        report, created = QuestionReport.objects.get_or_create(
+            question=question, reported_by=request.user, status=QuestionReport.State.PENDING,
+            defaults=serializer.validated_data,
+        )
+        if not created:
+            raise GenericError(409, "Você já tem uma denúncia pendente nesta questão.", "report_conflict")
+        return Response(self.get_serializer(report).data, status=201)
+
+
+class QuestionReportViewSet(ReadOnlyModelViewSet):
+    """Fila administrativa de denúncias. Por padrão, lista apenas pendências."""
+
+    queryset = QuestionReport.objects.order_by("created_at", "pk")
+    serializer_class = ReportSerializer
+    permission_classes = [IsAdminUser]
+    pagination_class = StandardResultsSetPagination
+
+    @extend_schema(parameters=[
+        OpenApiParameter("status", str, enum=QuestionReport.State.values, default="pending"),
+    ])
+    def list(self, request, *args, **kwargs):
+        return super().list(request, *args, **kwargs)
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.action == "list":
+            state = self.request.query_params.get("status", QuestionReport.State.PENDING)
+            if state not in QuestionReport.State.values:
+                raise ValidationError({"status": "Estado de denúncia inválido."})
+            return queryset.filter(status=state)
+        if self.action == "resolve":
+            return queryset.select_for_update()
+        return queryset
+
+    @extend_schema(request=ResolutionSerializer, responses={200: ReportSerializer, 409: OpenApiTypes.OBJECT})
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def resolve(self, request, pk=None):
+        """Encerrar uma denúncia sem alterar a questão."""
+        report = self.get_object()
+        if report.status != QuestionReport.State.PENDING:
+            raise GenericError(409, "A denúncia já foi encerrada.", "report_conflict")
+        serializer = ResolutionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        report.status = serializer.validated_data["status"]
+        report.resolution = serializer.validated_data["resolution"]
+        report.reviewed_by = request.user
+        report.reviewed_at = timezone.now()
+        report.save()
+        return Response(self.get_serializer(report).data)
 
 
 class SubmissionViewSet(UpdateModelMixin, DestroyModelMixin, ReadOnlyModelViewSet):
