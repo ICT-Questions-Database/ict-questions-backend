@@ -95,3 +95,11 @@ class UserLogoutSerializer(Serializer):
 
     def save(self, **kwargs):
         self.token.blacklist()
+
+
+class VerifyEmailSerializer(Serializer):
+    token = CharField(max_length=1024, write_only=True)
+
+
+class ResendVerificationSerializer(Serializer):
+    email = EmailField(max_length=254)

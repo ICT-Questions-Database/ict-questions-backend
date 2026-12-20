@@ -1,5 +1,6 @@
 from rest_framework.serializers import Serializer, CharField
 from drf_spectacular.utils import (
+    OpenApiResponse,
     extend_schema_view,
     extend_schema,
 )
@@ -26,7 +27,7 @@ class LoginResponseSerializer(Serializer):
 register_schema = extend_schema_view(
     post=extend_schema(
         summary="Registra um usuário no sistema",
-        description="Registra um usuário. A conta fica inativa até a confirmação por e-mail.",
+        description="Registra um usuário. A conta exige confirmação por e-mail e aprovação administrativa.",
         responses={
             201: RegisterResponseSerializer,
         },
@@ -52,5 +53,23 @@ logout_schema = extend_schema_view(
         responses={
             200: MessageResponseSerializer,
         },
+    )
+)
+
+
+verify_email_schema = extend_schema_view(
+    post=extend_schema(
+        summary="Confirma o e-mail com o código recebido",
+        description="Consome o código uma única vez. A conta continua aguardando aprovação.",
+        responses={200: MessageResponseSerializer, 400: OpenApiResponse(description="Código inválido ou expirado")},
+    )
+)
+
+
+resend_schema = extend_schema_view(
+    post=extend_schema(
+        summary="Solicita outro código de confirmação",
+        description="Retorna a mesma mensagem para qualquer endereço válido.",
+        responses={202: MessageResponseSerializer},
     )
 )

@@ -1,13 +1,29 @@
+from django.db import transaction
+from django.utils.translation import gettext_lazy as _
 from rest_framework.generics import CreateAPIView, GenericAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
-from django.db import transaction
-from django.utils.translation import gettext_lazy as _
 
-from .serializers import UserRegistrationSerializer, UserLoginSerializer, UserLogoutSerializer
-from .schemas import register_schema, login_schema, logout_schema
 from apps.users.serializers import UserSerializer
+from utils.errors import GenericError
+from .schemas import (
+    login_schema,
+    logout_schema,
+    register_schema,
+    resend_schema,
+    verify_email_schema,
+)
+
+from .serializers import (
+    ResendVerificationSerializer,
+    UserLoginSerializer,
+    UserLogoutSerializer,
+    UserRegistrationSerializer,
+    VerifyEmailSerializer,
+)
+from .tasks import schedule_verification
+from .verification import confirm_email, eligible_recipients
 
 
 @register_schema
@@ -24,7 +40,7 @@ class RegisterView(CreateAPIView):
         return Response(
             {
                 "message": _(
-                    "Conta criada com sucesso. Aguarde pela ativação."
+                    "Conta criada. Confirme seu e-mail e aguarde a aprovação da administração."
                 ),
                 "data": serializer.data,
             },
@@ -32,7 +48,8 @@ class RegisterView(CreateAPIView):
         )
     
     def perform_create(self, serializer):
-        serializer.save()
+        user = serializer.save()
+        schedule_verification(user.pk)
     
 
 @login_schema
@@ -76,4 +93,39 @@ class LogoutView(GenericAPIView):
                 "message": _("Logout realizado com sucesso."),
             },
             status=200
+        )
+
+
+@verify_email_schema
+class VerifyEmailView(GenericAPIView):
+    permission_classes = [AllowAny]
+    serializer_class = VerifyEmailSerializer
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        if not confirm_email(serializer.validated_data["token"]):
+            raise GenericError(400, "Código inválido ou expirado.", "invalid_verification_token")
+        return Response({"message": _("E-mail confirmado. Aguarde a aprovação da administração.")})
+
+
+@resend_schema
+class ResendVerificationView(GenericAPIView):
+    permission_classes = [AllowAny]
+    serializer_class = ResendVerificationSerializer
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user_id = (
+            eligible_recipients()
+            .filter(email=serializer.validated_data["email"])
+            .values_list("pk", flat=True)
+            .first()
+        )
+        if user_id is not None:
+            schedule_verification(user_id)
+        return Response(
+            {"message": _("Se houver um cadastro pendente de confirmação, enviaremos um e-mail.")},
+            status=202,
         )
