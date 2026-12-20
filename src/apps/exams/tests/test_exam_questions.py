@@ -33,8 +33,8 @@ class ExamQuestionAPITestCase(APITestCase):
         return Question.objects.create(
             text="Pergunta teste",
             level="hcia",
-            has_answer=True,
-            has_multiple_answers=False,
+            has_answer_key=True,
+            question_type="single_answer",
             track="cloud",
             status="approved",
             weight=1.0,

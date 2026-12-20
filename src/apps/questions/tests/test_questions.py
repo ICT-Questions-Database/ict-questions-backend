@@ -24,8 +24,8 @@ class QuestionViewSetTests(APITestCase):
         self.payload = {
             "text": "New Q",
             "level": Level.HCIA,
-            "has_answer": False,
-            "has_multiple_answers": False,
+            "has_answer_key": False,
+            "question_type": "single_answer",
             "track": Track.NETWORK,
             "weight": 1.0,
         }
@@ -37,8 +37,8 @@ class QuestionViewSetTests(APITestCase):
             level=Level.HCIA,
             status=Status.APPROVED,
             track=Track.COMPUTING,
-            has_answer=False,
-            has_multiple_answers=False,
+            has_answer_key=False,
+            question_type="single_answer",
             weight=1.0,
         )
         self.detail_url = f"/api/v1/questions/{self.question.id}/"
