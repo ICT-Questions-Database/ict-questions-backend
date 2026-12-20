@@ -1,8 +1,18 @@
 from apps.questions.models import Question, Alternative, CorrectAnswersSources
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.serializers import ModelSerializer
+from utils.enums import Status
 
 
 class AlternativeSerializer(ModelSerializer):
+    def validate_question(self, question):
+        user = self.context["request"].user
+        if not user.is_staff and (
+            question.submitted_by_id != user.pk or question.status != Status.PENDING
+        ):
+            raise PermissionDenied()
+        return question
+
     class Meta:
         model = Alternative
         fields = [
@@ -20,8 +30,6 @@ class QuestionSerializer(ModelSerializer):
         model = Question
         fields = [
             "id",
-            "submitted_by",
-            "reviewed_by",
             "text",
             "level",
             "has_answer",
@@ -32,13 +40,15 @@ class QuestionSerializer(ModelSerializer):
             "reviewed_at",
             "alternatives"
         ]
-        read_only_fields = ["status", "alternatives"]
+        read_only_fields = ["status", "reviewed_at", "alternatives"]
 
-    def update(self, instance, validated_data):
-        user = self.context["request"].user
-        if not user.is_staff:
-            validated_data.pop("status", None)
-        return super().update(instance, validated_data)
+
+class ReviewQuestionSerializer(QuestionSerializer):
+    class Meta(QuestionSerializer.Meta):
+        fields = QuestionSerializer.Meta.fields + ["submitted_by", "reviewed_by"]
+        read_only_fields = QuestionSerializer.Meta.read_only_fields + [
+            "submitted_by", "reviewed_by"
+        ]
 
 
 class CorrectAnswersSourcesSerializer(ModelSerializer):

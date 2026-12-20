@@ -50,7 +50,9 @@ class AlternativeViewSetTests(APITestCase):
         res = self.client.get(self.url)
         self.assertEqual(res.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
 
-    def test_non_staff_can_write_alternatives(self):
+    def test_student_can_write_own_pending_alternatives(self):
+        self.question.status = Status.PENDING
+        self.question.save()
         self.assert_alternative_writes(self.user)
 
     def test_staff_can_write_alternatives(self):
@@ -70,3 +72,29 @@ class AlternativeViewSetTests(APITestCase):
             with self.subTest(action=action):
                 res = call()
                 self.assertEqual(res.status_code, expected_status)
+
+    def test_student_cannot_edit_approved_or_other_pending_alternatives(self):
+        self.client.force_authenticate(user=self.user)
+        for state, author in ((Status.APPROVED, self.user), (Status.PENDING, self.staff)):
+            self.question.status = state
+            self.question.submitted_by = author
+            self.question.save()
+            for method in ("post", "put", "patch", "delete"):
+                with self.subTest(state=state, method=method):
+                    url = self.url if method == "post" else self.detail_url
+                    res = getattr(self.client, method)(url, self.payload)
+                    self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(Alternative.objects.count(), 1)
+
+    def test_cannot_move_pending_alternative_to_approved_question(self):
+        approved_id = self.question.pk
+        self.question.pk = None
+        self.question.status = Status.PENDING
+        self.question.save()
+        self.alternative.question = self.question
+        self.alternative.save()
+        self.client.force_authenticate(user=self.user)
+        res = self.client.patch(self.detail_url, {"question": approved_id})
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+        self.alternative.refresh_from_db()
+        self.assertEqual(self.alternative.question_id, self.question.pk)

@@ -1,4 +1,5 @@
 from rest_framework.serializers import ModelSerializer, CharField
+from rest_framework.exceptions import PermissionDenied
 from .models import ExamAttempt, ExamQuestion
 
 class ExamAttemptSerializer(ModelSerializer):
@@ -23,6 +24,11 @@ class ExamAttemptSerializer(ModelSerializer):
 
 
 class ExamQuestionSerializer(ModelSerializer):
+    def validate_exam_attempt(self, attempt):
+        if attempt.user_id != self.context["request"].user.pk:
+            raise PermissionDenied()
+        return attempt
+
     class Meta:
         model = ExamQuestion
         fields = "__all__"
