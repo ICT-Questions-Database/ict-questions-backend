@@ -120,7 +120,7 @@ Antes de aplicar em um banco existente, faça backup e verifique a fila após a 
 
 A partir da migration `questions.0007_alternative_evidence`, o banco de questões retorna o campo textual `alternatives[].explanation`. Somente administradores podem definir o texto e incluir nele as URLs pertinentes. Validar uma evidência não publica automaticamente o seu conteúdo. Uma alternativa pode ter justificativa validada sem URL pública.
 
-**Mudança de acesso.** A rota `correct-answers-source/` deixa de fornecer as fontes brutas das questões aprovadas aos estudantes. O administrador vê todas as evidências. Um estudante pode enviar, consultar, substituir e excluir apenas suas próprias evidências em questões pendentes de sua autoria. Um registro fora desse escopo não aparece na listagem e retorna 404 no detalhe, inclusive no download.
+**Mudança de acesso.** A rota `correct-answers-source/` deixa de fornecer as fontes brutas das questões aprovadas aos estudantes. O administrador vê todas as evidências. Um estudante pode enviar, consultar, substituir e excluir apenas suas próprias evidências em questões de sua autoria que estejam pendentes, rejeitadas ou com alterações solicitadas. Um registro fora desse escopo não aparece na listagem e retorna 404 no detalhe, inclusive no download.
 
 Todas as rotas abaixo usam o prefixo `/api/v1/questions/` e exigem autenticação.
 
@@ -181,7 +181,7 @@ curl -X POST "$API_URL/api/v1/questions/" \
 ### Acompanhamento pelo autor
 
 - `GET /api/v1/questions/my-submissions/` lista as próprias submissões em todos os estados. A rota `my-pending/` continua disponível para listar apenas as pendentes.
-- `GET /api/v1/questions/my-submissions/{id}/` retorna o detalhe. `PUT`, `PATCH` e `DELETE` aceitam somente pendências do próprio autor. Registros fora do escopo retornam HTTP 404.
+- `GET /api/v1/questions/my-submissions/{id}/` retorna o detalhe. `PUT` e `PATCH` aceitam pendências, rejeições e pedidos de alteração do próprio autor. `DELETE` aceita somente pendências. Registros fora do escopo retornam HTTP 404.
 - Para editar várias alternativas existentes, envie seus IDs e os campos alterados. A API preserva as posições e os vínculos com as fontes e valida o resultado completo antes de confirmar a alteração. IDs repetidos ou de outra questão invalidam toda a operação.
 - Use as rotas de alternativas para adicionar ou remover itens e as [rotas de evidências](#evidências-privadas-e-justificativas) para enviar, substituir ou excluir fontes depois do cadastro.
 
@@ -195,3 +195,30 @@ Exemplo de `PATCH` para mudar o gabarito de resposta única entre duas opções 
   ]
 }
 ```
+
+## Revisão de questões
+
+As rotas administrativas começam em `/api/v1/questions/review/` e exigem `is_staff`. A fila paginada mostra apenas pendências. O detalhe por ID continua disponível após a decisão e contém autor, alternativas, evidências privadas e histórico. As imagens são baixadas na rota autenticada de evidências.
+
+| Método | Caminho relativo | Uso |
+|---|---|---|
+| GET | raiz da fila | Listar pendências |
+| GET | `{id}/` | Abrir uma questão para revisão |
+| PATCH | `{id}/` | Corrigir conteúdo pendente ou aprovado sem mudar o estado |
+| POST | `{id}/approve/` | Aprovar após validar a estrutura, inclusive quando o administrador é o autor |
+| POST | `{id}/reject/` | Rejeitar com motivo obrigatório em `feedback` |
+| POST | `{id}/request-changes/` | Solicitar alterações, com orientações em `feedback` |
+| POST | `{id}/mark-duplicate/` | Identificar duplicata indicando `duplicate_of` com o ID de uma questão aprovada |
+| GET | `{id}/history/` | Consultar decisões, reenvios e edições administrativas em ordem cronológica |
+
+Use `{}` para aprovar sem comentário, `{"feedback":"Please check the answer key."}` para informar o motivo da rejeição e `{"duplicate_of":42}` para apontar a original. As decisões só se aplicam a questões pendentes. A alteração direta de `status` na rota administrativa de edição retorna HTTP 400. Se outra decisão já tiver sido registrada, a API retorna HTTP 409.
+
+Questões aprovadas sem gabarito ou sem justificativas completas podem aparecer na consulta. Para indicar ausência de gabarito, use `has_answer_key=false` e nenhuma opção marcada. A aprovação exige a quantidade correta de alternativas e um gabarito consistente quando declarado. Aprovar a questão não valida as evidências automaticamente.
+
+### Correção pelo autor
+
+1. Confira as decisões e os comentários em `GET /api/v1/questions/my-submissions/{id}/history/`. Essa representação omite a identificação do revisor e os detalhes administrativos.
+2. Para `rejected` ou `changes_requested`, corrija a submissão com `PATCH /api/v1/questions/my-submissions/{id}/`. As rotas de alternativas e evidências também permitem correções pelo autor nesses estados.
+3. Envie `POST /api/v1/questions/my-submissions/{id}/resubmit/` sem corpo. A API valida a questão, volta a `pending` e preserva as decisões anteriores. Uma questão marcada como `duplicate` não pode ser reenviada.
+
+A migration `questions.0008_question_review` incorpora decisões e feedbacks antigos como eventos `legacy`. Informações desconhecidas permanecem nulas. O histórico registra transições e campos editados, sem guardar cópias integrais de cada versão do conteúdo.
