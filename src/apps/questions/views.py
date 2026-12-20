@@ -13,6 +13,7 @@ from utils.enums import Status
 from utils.pagination import StandardResultsSetPagination
 from .evidence import EvidenceDecisionSerializer, EvidenceSerializer, ExplanationSerializer
 from .filters import QuestionFilter
+from .submissions import QuestionSubmissionSerializer, SubmissionEditSerializer
 from .models import Alternative, CorrectAnswersSources, Question
 from .permissions import CanEditAlternative
 from .schema import (
@@ -33,21 +34,54 @@ class QuestionViewSet(ModelViewSet):
     filterset_class = QuestionFilter
     http_method_names = ["get", "post"]
 
+    def get_serializer_class(self):
+        if self.action == "create":
+            return QuestionSubmissionSerializer
+        return super().get_serializer_class()
+
     def perform_create(self, serializer):
         serializer.save(submitted_by=self.request.user, status=Status.PENDING)
 
 
-@pending_questions_schema
-class PendingQuestionsViewSet(ModelViewSet):
+class MySubmissionsViewSet(ModelViewSet):
+    """Submissões do próprio usuário. Somente pendências podem ser editadas ou excluídas."""
+
     queryset = Question.objects.all().order_by("id")
     serializer_class = QuestionSerializer
     pagination_class = StandardResultsSetPagination
     http_method_names = ["get", "put", "patch", "delete"]
 
+    def get_serializer_class(self):
+        if self.action in ("partial_update", "update"):
+            return SubmissionEditSerializer
+        return super().get_serializer_class()
+
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return self.queryset.none()
-        return self.queryset.filter(submitted_by=self.request.user, status=Status.PENDING)
+        owned = self.queryset.filter(submitted_by=self.request.user)
+        if self.action in ("list", "retrieve"):
+            return owned.prefetch_related("alternatives")
+        return owned.filter(status=Status.PENDING)
+
+    @extend_schema(responses=QuestionSerializer)
+    def update(self, request, *args, **kwargs):
+        return super().update(request, *args, **kwargs)
+
+    @extend_schema(responses=QuestionSerializer)
+    def partial_update(self, request, *args, **kwargs):
+        return super().partial_update(request, *args, **kwargs)
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        pending = get_object_or_404(self.get_queryset().select_for_update(), pk=instance.pk)
+        pending.delete()
+
+
+@pending_questions_schema
+class PendingQuestionsViewSet(MySubmissionsViewSet):
+    def get_queryset(self):
+        return super().get_queryset().filter(status=Status.PENDING)
 
 
 @review_questions_schema

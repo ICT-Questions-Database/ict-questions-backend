@@ -1,6 +1,7 @@
 from rest_framework.routers import DefaultRouter
 from .views import (
     QuestionViewSet,
+    MySubmissionsViewSet,
     PendingQuestionsViewSet,
     ReviewQuestionsViewSet,
     AlternativeViewSet,
@@ -20,6 +21,8 @@ router.register(
     AlternativeViewSet,
     basename="alternatives"
 )
+
+router.register("my-submissions", MySubmissionsViewSet, basename="my-submissions")
 
 router.register(
     r"my-pending",

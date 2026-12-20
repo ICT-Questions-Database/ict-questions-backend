@@ -1,4 +1,7 @@
-from drf_spectacular.utils import extend_schema_view, extend_schema
+from drf_spectacular.utils import OpenApiResponse, extend_schema_view, extend_schema
+
+from .serializers import QuestionSerializer
+from .submissions import MultipartSubmissionSerializer, QuestionSubmissionSerializer
 
 question_schema = extend_schema_view(
     list=extend_schema(
@@ -7,7 +10,20 @@ question_schema = extend_schema_view(
     ),
     create=extend_schema(
         summary="Create a question",
-        description="Submit a pending question as the authenticated user. Authorship and review fields are server-managed."
+        description=(
+            "Cria uma pendência com autoria automática. Envie alternatives com todas as opções "
+            "e sources opcionais. Para arquivos, use payload em JSON e repita o campo images. "
+            "Cada sources[].image referencia um índice de images a partir de zero. "
+            "Sem alternatives, mantém a criação por etapas."
+        ),
+        request={
+            "application/json": QuestionSubmissionSerializer,
+            "multipart/form-data": MultipartSubmissionSerializer,
+        },
+        responses={
+            201: QuestionSerializer,
+            400: OpenApiResponse(description="Submissão inválida. Nenhum dado foi gravado."),
+        },
     ),
     retrieve=extend_schema(
         summary="Retrieve a question",
