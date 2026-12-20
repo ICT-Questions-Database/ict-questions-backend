@@ -72,3 +72,25 @@ class QuestionFormatMigrationTests(TransactionTestCase):
         RolledBack = apps.get_model("questions", "Question")
         self.assertTrue(RolledBack.objects.get(pk=multiple.pk).has_multiple_answers)
         self.assertFalse(RolledBack.objects.get(pk=unknown.pk).has_answer)
+
+    def test_legacy_urls_are_not_automatically_validated_or_published(self):
+        self.addCleanup(self.restore_schema)
+        apps = self.migrate(self.after)
+        question = apps.get_model("questions", "Question").objects.create(
+            text="Question", track="cloud", level="hcia", question_type="single_answer",
+            has_answer_key=True, status="approved",
+        )
+        option = apps.get_model("questions", "Alternative").objects.create(
+            question=question, text="A", is_correct=True,
+        )
+        old = apps.get_model("questions", "CorrectAnswersSources").objects.create(
+            alternative=option, source="https://example.com/original",
+        )
+        apps = self.migrate(("questions", "0007_alternative_evidence"))
+        source = apps.get_model("questions", "CorrectAnswersSources").objects.get(pk=old.pk)
+        self.assertEqual(source.alternative_id, option.pk)
+        self.assertEqual(source.source, old.source)
+        self.assertEqual(source.status, "pending")
+        self.assertIsNone(source.reviewed_by_id)
+        self.assertIsNone(source.submitted_by_id)
+        self.assertEqual(source.alternative.explanation, "")

@@ -8,7 +8,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.serializers import ModelSerializer
 
 from utils.enums import QuestionType, Status
-from .models import Alternative, CorrectAnswersSources, Question
+from .models import Alternative, Question
 from .validation import validate_alternatives
 
 
@@ -52,6 +52,11 @@ class AlternativeSerializer(ModelSerializer):
         question = get_object_or_404(Question.objects.select_for_update(), pk=instance.question_id)
         self.validate_question(question)
         instance = get_object_or_404(Alternative, pk=instance.pk, question=question)
+        if any(
+            key in validated_data and getattr(instance, key) != validated_data[key]
+            for key in ("text", "is_correct")
+        ):
+            validated_data.update(explanation="", explanation_by=None, explanation_at=None)
         item = super().update(instance, validated_data)
         check_format(question)
         return item
@@ -64,8 +69,9 @@ class AlternativeSerializer(ModelSerializer):
             "text",
             "is_correct",
             "position",
+            "explanation",
         ]
-        read_only_fields = ["position"]
+        read_only_fields = ["position", "explanation"]
         # DRF would check the default position before create() assigns a free slot.
         validators = []
 
@@ -115,6 +121,11 @@ class QuestionSerializer(ModelSerializer):
         question = get_object_or_404(
             self.context["view"].get_queryset().select_for_update(), pk=instance.pk
         )
+        if any(
+            key in validated_data and getattr(question, key) != validated_data[key]
+            for key in ("text", "question_type", "has_answer_key")
+        ):
+            question.alternatives.update(explanation="", explanation_by=None, explanation_at=None)
         question = super().update(question, validated_data)
         check_format(question)
         return question
@@ -143,14 +154,4 @@ class ReviewQuestionSerializer(QuestionSerializer):
         fields = QuestionSerializer.Meta.fields + ["submitted_by", "reviewed_by"]
         read_only_fields = QuestionSerializer.Meta.read_only_fields + [
             "submitted_by", "reviewed_by"
-        ]
-
-
-class CorrectAnswersSourcesSerializer(ModelSerializer):
-    class Meta:
-        model = CorrectAnswersSources
-        fields = [
-            "id",
-            "alternative",
-            "source"
         ]

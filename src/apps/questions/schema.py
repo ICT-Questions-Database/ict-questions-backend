@@ -100,36 +100,3 @@ alternative_schema = extend_schema_view(
         tags=["alternatives"]
     ),
 )
-
-correct_answers_sources_schema = extend_schema_view(
-    list=extend_schema(
-        summary="List correct answer sources",
-        description="Supply question_id. Students can read approved questions’ sources and their own pending submissions’ sources.",
-        tags=["correct_answers_sources"]
-    ),
-    create=extend_schema(
-        summary="Create a correct answer source",
-        description="Staff only. Create a new correct answer source object.",
-        tags=["correct_answers_sources"]
-    ),
-    retrieve=extend_schema(
-        summary="Retrieve a correct answer source",
-        description="Supply question_id. The same visibility rules apply as for the source list.",
-        tags=["correct_answers_sources"]
-    ),
-    destroy=extend_schema(
-        summary="Delete a correct answer source",
-        description="Staff only. Delete a correct answer source object by its ID.",
-        tags=["correct_answers_sources"]
-    ),
-    update=extend_schema(
-        summary="Update a correct answer source",
-        description="Staff only. Update all fields of a correct answer source object.",
-        tags=["correct_answers_sources"]
-    ),
-    partial_update=extend_schema(
-        summary="Partially update a correct answer source",
-        description="Staff only. Update some fields of a correct answer source object.",
-        tags=["correct_answers_sources"]
-    ),
-)
