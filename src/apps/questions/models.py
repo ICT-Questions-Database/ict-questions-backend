@@ -1,8 +1,10 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 from django.db.models import (
     Model,
+    TextChoices,
     CheckConstraint,
     Q,
     UniqueConstraint,
@@ -23,6 +25,9 @@ from .validation import validate_alternatives
 
 
 class Question(Model):
+    CORRECTABLE = (Status.REJECTED, Status.CHANGES_REQUESTED)
+    AUTHOR_EDITABLE = (Status.PENDING, *CORRECTABLE)
+
     submitted_by = ForeignKey(settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, blank=True, related_name="user")
     reviewed_by = ForeignKey(settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, blank=True, related_name="reviewer")
 
@@ -38,6 +43,14 @@ class Question(Model):
     created_at = DateTimeField(auto_now_add=True)
     reviewed_at = DateTimeField(blank=True, null=True)
     updated_at = DateTimeField(auto_now=True)
+
+    def log_staff_edit(self, actor, fields):
+        if actor.is_staff and fields:
+            self.reviews.create(
+                actor=actor, action=QuestionReview.Action.EDIT, created_at=timezone.now(),
+                previous_status=self.status, new_status=self.status,
+                changed_fields=", ".join(sorted(fields)),
+            )
 
     def is_eligible_for_study(self):
         if self.status != Status.APPROVED or not self.has_answer_key:
@@ -108,3 +121,28 @@ class CorrectAnswersSources(Model):
                 name="source_url_or_image",
             ),
         ]
+
+
+class QuestionReview(Model):
+    class Action(TextChoices):
+        APPROVE = "approve", "Approve"
+        REJECT = "reject", "Reject"
+        REQUEST_CHANGES = "request_changes", "Request changes"
+        MARK_DUPLICATE = "mark_duplicate", "Mark duplicate"
+        RESUBMIT = "resubmit", "Resubmit"
+        EDIT = "edit", "Edit"
+        LEGACY = "legacy", "Legacy review"
+
+    question = ForeignKey(Question, on_delete=CASCADE, related_name="reviews")
+    actor = ForeignKey(settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, related_name="+")
+    action = CharField(max_length=20, choices=Action.choices)
+    previous_status = CharField(max_length=20, choices=Status.choices, null=True)
+    new_status = CharField(max_length=20, choices=Status.choices)
+    feedback = TextField(blank=True)
+    duplicate_of = ForeignKey(Question, on_delete=SET_NULL, null=True, related_name="+")
+    created_at = DateTimeField(null=True)
+    changed_fields = TextField(blank=True)
+
+    class Meta:
+        db_table = "question_reviews"
+        ordering = ["pk"]

@@ -15,6 +15,8 @@ class Level(TextChoices):
 
 
 class Status(TextChoices):
+    CHANGES_REQUESTED = "changes_requested", _("Changes requested")
+    DUPLICATE = "duplicate", _("Duplicate")
     PENDING = "pending", _("Pending")
     APPROVED = "approved", _("Approved")
     REJECTED = "rejected", _("Rejected")

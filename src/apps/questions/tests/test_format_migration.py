@@ -94,3 +94,18 @@ class QuestionFormatMigrationTests(TransactionTestCase):
         self.assertIsNone(source.reviewed_by_id)
         self.assertIsNone(source.submitted_by_id)
         self.assertEqual(source.alternative.explanation, "")
+
+    def test_legacy_review_feedback_is_preserved(self):
+        self.addCleanup(self.restore_schema)
+        apps = self.migrate(("questions", "0007_alternative_evidence"))
+        old = apps.get_model("questions", "Question").objects.create(
+            text="Question", track="network", level="hcia", question_type="single_answer",
+            has_answer_key=False, status="rejected", feedback="Old feedback",
+        )
+        apps = self.migrate(("questions", "0008_question_review"))
+        review = apps.get_model("questions", "QuestionReview").objects.get(question_id=old.pk)
+        self.assertEqual(review.action, "legacy")
+        self.assertEqual(review.feedback, "Old feedback")
+        self.assertEqual(review.new_status, "rejected")
+        self.assertIsNone(review.created_at)
+        self.assertIsNone(review.actor_id)
