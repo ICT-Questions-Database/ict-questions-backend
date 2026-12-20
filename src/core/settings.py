@@ -184,7 +184,6 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTHENTICATION_BACKENDS = [
     "apps.authentication.authentication.EmailBackend",
-    "django.contrib.auth.backends.ModelBackend",
 ]
 
 

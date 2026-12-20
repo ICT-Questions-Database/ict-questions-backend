@@ -6,7 +6,7 @@ from rest_framework import serializers
 
 from .evidence import EvidenceSerializer
 from .models import Alternative, CorrectAnswersSources, Question
-from .serializers import QuestionSerializer
+from .serializers import QuestionSerializer, remove_option, update_option
 from .validation import validate_alternatives
 
 
@@ -129,26 +129,49 @@ class OptionEditSerializer(serializers.Serializer):
 class SubmissionEditSerializer(QuestionSerializer):
     alternatives = OptionEditSerializer(many=True, required=False, allow_empty=False, max_length=4)
 
-    def update_locked(self, question, validated_data):
+    def edit_options(self, question, validated_data):
         edits = validated_data.pop("alternatives", [])
-        if not edits:
-            return super().update_locked(question, validated_data)
+        additions = validated_data.pop("add_alternatives", [])
+        removals = validated_data.pop("remove_alternative_ids", [])
+        if not (edits or additions or removals):
+            return False
 
         options = {item.pk: item for item in question.alternatives.select_for_update()}
+        ids = [edit["id"] for edit in edits] + removals
+        if len(ids) != len(set(ids)) or not set(ids).issubset(options):
+            raise serializers.ValidationError({"alternatives": "ID inválido ou repetido."})
+        changed = False
         for edit in edits:
-            item = options.pop(edit["id"], None)
-            if item is None:
-                raise serializers.ValidationError({"alternatives": "ID inválido ou repetido."})
-            changes = {
-                key: edit[key] for key in ("text", "is_correct")
-                if key in edit and getattr(item, key) != edit[key]
-            }
-            if changes:
-                Alternative.objects.filter(pk=item.pk).update(
-                    **changes, explanation="", explanation_by=None, explanation_at=None,
-                )
-
-        return super().update_locked(question, validated_data, complete=True)
+            if update_option(options[edit["id"]], edit):
+                changed = True
+        for pk in removals:
+            remove_option(options.pop(pk))
+        used = {item.position for item in options.values()}
+        for option in additions:
+            position = next(i for i in range(1, len(used) + 2) if i not in used)
+            question.alternatives.create(position=position, **option)
+            used.add(position)
+        return changed or bool(additions or removals)
 
     def to_representation(self, instance):
         return QuestionSerializer(instance, context=self.context).data
+
+class NewOptionSerializer(serializers.Serializer):
+    text = serializers.CharField()
+    is_correct = serializers.BooleanField()
+
+    def validate(self, attrs):
+        # PATCH makes nested fields optional, even for new rows.
+        if "text" not in attrs or "is_correct" not in attrs:
+            raise serializers.ValidationError("Informe texto e marcação de cada alternativa nova.")
+        return attrs
+
+
+class ReviewEditSerializer(SubmissionEditSerializer):
+    add_alternatives = NewOptionSerializer(many=True, required=False, max_length=4, write_only=True)
+    remove_alternative_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), required=False, max_length=4, write_only=True,
+    )
+
+    class Meta(SubmissionEditSerializer.Meta):
+        fields = SubmissionEditSerializer.Meta.fields + ["add_alternatives", "remove_alternative_ids"]

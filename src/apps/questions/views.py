@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -12,17 +12,17 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.mixins import DestroyModelMixin, UpdateModelMixin
 from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
-from utils.enums import Status
+from utils.enums import Level, QuestionType, Status, Track
+from utils.errors import GenericError
 from utils.pagination import StandardResultsSetPagination
 from .evidence import EvidenceDecisionSerializer, EvidenceSerializer, ExplanationSerializer
 from .filters import QuestionFilter
-from .submissions import QuestionSubmissionSerializer, SubmissionEditSerializer
+from .submissions import QuestionSubmissionSerializer, ReviewEditSerializer, SubmissionEditSerializer
 from .models import Alternative, CorrectAnswersSources, Question, QuestionReport
 from .reports import ReportSubmissionSerializer, ReportSerializer, ResolutionSerializer
-from utils.errors import GenericError
-from .permissions import CanEditAlternative
+from .permissions import CanConsultQuestions, CanEditAlternative
 from .reviews import (
-    Action, DuplicateSerializer, FeedbackSerializer, RejectionSerializer,
+    IMPORTED_CORRECTIONS, archive_locked, Action, DuplicateSerializer, FeedbackSerializer, RejectionSerializer,
     ReviewDetailSerializer, ReviewHistorySerializer, SubmissionHistorySerializer, transition,
 )
 from .schema import (
@@ -31,17 +31,31 @@ from .schema import (
     question_schema,
     review_questions_schema,
 )
-from .serializers import AlternativeSerializer, QuestionSerializer, ReviewQuestionSerializer, check_format
+from .serializers import ConsultationMetadataSerializer, ConsultationSerializer
+from .serializers import AlternativeSerializer, QuestionSerializer, ReviewQuestionSerializer, check_format, remove_option
 
 
 @question_schema
 class QuestionViewSet(ModelViewSet):
-    queryset = Question.objects.filter(status=Status.APPROVED).order_by("id")
-    serializer_class = QuestionSerializer
+    queryset = Question.objects.filter(status=Status.APPROVED).prefetch_related("alternatives").order_by("id")
+    serializer_class = ConsultationSerializer
     pagination_class = StandardResultsSetPagination
     filter_backends = [DjangoFilterBackend]
     filterset_class = QuestionFilter
     http_method_names = ["get", "post"]
+
+    def get_permissions(self):
+        if self.action in ("list", "retrieve"):
+            return [IsAuthenticated(), CanConsultQuestions()]
+        return super().get_permissions()
+
+    @extend_schema(summary="Valores dos filtros de consulta", responses=ConsultationMetadataSerializer)
+    @action(detail=False, methods=["get"], url_path="metadata", url_name="metadata",
+            filter_backends=[], pagination_class=None)
+    def filter_metadata(self, request):
+        return Response({
+            "tracks": Track.values, "levels": Level.values, "question_types": QuestionType.values,
+        })
 
     def get_serializer_class(self):
         if self.action == "create":
@@ -111,7 +125,7 @@ class QuestionReportViewSet(ReadOnlyModelViewSet):
 
 
 class SubmissionViewSet(UpdateModelMixin, DestroyModelMixin, ReadOnlyModelViewSet):
-    """Submissões do próprio usuário. Somente pendências podem ser editadas ou excluídas."""
+    """Submissões do próprio usuário. Permite corrigir pendências, rejeições e pedidos de alteração."""
 
     queryset = Question.objects.all().order_by("id")
     serializer_class = QuestionSerializer
@@ -129,7 +143,7 @@ class SubmissionViewSet(UpdateModelMixin, DestroyModelMixin, ReadOnlyModelViewSe
         owned = self.queryset.filter(submitted_by=self.request.user)
         if self.action in ("list", "retrieve"):
             return owned.prefetch_related("alternatives")
-        if self.action in ("update", "partial_update"):
+        if self.action in ("update", "partial_update", "archive"):
             return owned.filter(status__in=Question.AUTHOR_EDITABLE)
         if self.action == "history":
             return owned
@@ -143,16 +157,31 @@ class SubmissionViewSet(UpdateModelMixin, DestroyModelMixin, ReadOnlyModelViewSe
     def partial_update(self, request, *args, **kwargs):
         return super().partial_update(request, *args, **kwargs)
 
+    @extend_schema(description="Exclui pendências sem histórico. Arquiva as demais pendências.")
+    def destroy(self, request, *args, **kwargs):
+        return super().destroy(request, *args, **kwargs)
+
     @transaction.atomic
     def perform_destroy(self, instance):
         pending = get_object_or_404(self.get_queryset().select_for_update(), pk=instance.pk)
-        pending.delete()
+        if pending.reviews.exists():
+            archive_locked(pending, self.request.user)
+        else:
+            pending.delete()
 
 
 class MySubmissionsViewSet(SubmissionViewSet):
     """O autor pode corrigir pendências, rejeições e pedidos de alteração."""
 
     http_method_names = [*SubmissionViewSet.http_method_names, "post"]
+
+    @extend_schema(request=None, responses=QuestionSerializer, summary="Arquivar uma submissão própria")
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def archive(self, request, pk=None):
+        question = get_object_or_404(self.get_queryset().select_for_update(), pk=pk)
+        archive_locked(question, request.user)
+        return Response(QuestionSerializer(question).data)
 
     @extend_schema(responses=SubmissionHistorySerializer(many=True))
     @action(detail=True, methods=["get"], pagination_class=None)
@@ -183,7 +212,7 @@ class ReviewQuestionsViewSet(UpdateModelMixin, ReadOnlyModelViewSet):
 
     def get_serializer_class(self):
         if self.action in ("update", "partial_update"):
-            return SubmissionEditSerializer
+            return ReviewEditSerializer
         if self.action == "retrieve":
             return ReviewDetailSerializer
         return super().get_serializer_class()
@@ -197,13 +226,28 @@ class ReviewQuestionsViewSet(UpdateModelMixin, ReadOnlyModelViewSet):
                 Prefetch("alternatives__sources", queryset=CorrectAnswersSources.objects.defer("image"))
             )
         if self.action in ("update", "partial_update"):
-            return self.queryset.filter(status__in=[Status.PENDING, Status.APPROVED])
+            return self.queryset.filter(
+                Q(status__in=[Status.PENDING, Status.APPROVED]) | IMPORTED_CORRECTIONS
+            )
         return self.queryset.all()
 
     def update(self, request, *args, **kwargs):
         if "status" in request.data:
             raise ValidationError({"status": "Use a ação de revisão correspondente."})
         return super().update(request, *args, **kwargs)
+
+    @extend_schema(summary="Listar importações sem autor que precisam de correção",
+                   responses=ReviewQuestionSerializer(many=True))
+    @action(detail=False, methods=["get"], url_path="imported-corrections")
+    def imported_corrections(self, request):
+        rows = self.queryset.filter(IMPORTED_CORRECTIONS).prefetch_related("alternatives")
+        return self.get_paginated_response(self.get_serializer(self.paginate_queryset(rows), many=True).data)
+
+    @extend_schema(request=None, responses=ReviewQuestionSerializer, summary="Reenviar importação sem autor")
+    @action(detail=True, methods=["post"])
+    def resubmit(self, request, pk=None):
+        question = transition(pk=pk, actor=request.user, action=Action.RESUBMIT, imported=True)
+        return Response(ReviewQuestionSerializer(question).data)
 
     def decide(self, request, pk, decision, serializer_class):
         serializer = serializer_class(data=request.data)
@@ -245,15 +289,17 @@ class AlternativeViewSet(ModelViewSet):
     permission_classes = [IsAuthenticated, CanEditAlternative]
     serializer_class = AlternativeSerializer
     http_method_names = ["post", "put", "delete", "patch"]
-    queryset = Alternative.objects.all()
+    queryset = Alternative.objects.exclude(question__status=Status.ARCHIVED)
 
     @transaction.atomic
     def perform_destroy(self, instance):
-        question = get_object_or_404(Question.objects.select_for_update(), pk=instance.question_id)
+        question = get_object_or_404(
+            Question.objects.exclude(status=Status.ARCHIVED).select_for_update(), pk=instance.question_id,
+        )
         instance.question = question
         self.check_object_permissions(self.request, instance)
         question.log_staff_edit(self.request.user, [f"deleted_alternative:{instance.pk}"])
-        instance.delete()
+        remove_option(instance)
         check_format(question)
 
     @extend_schema(
@@ -265,7 +311,10 @@ class AlternativeViewSet(ModelViewSet):
     def explanation(self, request, pk=None):
         serializer = ExplanationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        item = get_object_or_404(Alternative.objects.select_related("question").select_for_update(), pk=pk)
+        item = get_object_or_404(self.get_queryset().select_related("question").select_for_update(), pk=pk)
+        if (item.explanation == serializer.validated_data["explanation"]
+                and bool(item.explanation) == bool(item.explanation_at)):
+            return Response(serializer.data)
         item.explanation = serializer.validated_data["explanation"]
         item.explanation_by = request.user if item.explanation else None
         item.explanation_at = timezone.now() if item.explanation else None
@@ -282,6 +331,8 @@ class CorrectAnswersSourcesViewSet(ModelViewSet):
 
     def get_queryset(self):
         sources = CorrectAnswersSources.objects.order_by("pk")
+        if self.action in {"update", "partial_update", "destroy", "review"}:
+            sources = sources.exclude(alternative__question__status=Status.ARCHIVED)
         if self.action != "image":
             sources = sources.defer("image")
         question_id = self.request.query_params.get("question_id")
@@ -314,6 +365,12 @@ class CorrectAnswersSourcesViewSet(ModelViewSet):
         evidence.alternative.question.log_staff_edit(self.request.user, [f"source_created:{evidence.pk}"])
 
     def perform_update(self, serializer):
+        current = serializer.instance
+        data = serializer.validated_data
+        if current.source == data["source"] and (
+            current.source or bytes(current.image) == data["image"]
+        ):
+            return
         evidence = serializer.save()
         evidence.alternative.question.log_staff_edit(self.request.user, [f"source_updated:{evidence.pk}"])
 
@@ -336,6 +393,8 @@ class CorrectAnswersSourcesViewSet(ModelViewSet):
         decision = EvidenceDecisionSerializer(data=request.data)
         decision.is_valid(raise_exception=True)
         evidence = self.get_object()
+        if evidence.status == decision.validated_data["status"]:
+            return Response(self.get_serializer(evidence).data)
         evidence.status = decision.validated_data["status"]
         evidence.reviewed_by = request.user
         evidence.reviewed_at = timezone.now()

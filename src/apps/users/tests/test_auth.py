@@ -28,7 +28,7 @@ class AuthTests(APITestCase):
 
     # ---------- Register ----------
     def test_register_success_creates_inactive_user(self):
-        data = {"email": "new@example.com", "name": "New", "password": "newpassword123"}
+        data = {"email": "new@example.com", "name": "New", "password": "Coral!Meadow83"}
         response = self.client.post(self.register_url, data, format="json")
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
@@ -40,7 +40,7 @@ class AuthTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_register_duplicate_email(self):
-        data = {"email": "test@example.com", "name": "Dup", "password": "passworddup"}
+        data = {"email": "test@example.com", "name": "Dup", "password": "Coral!Meadow83"}
         response = self.client.post(self.register_url, data, format="json")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
@@ -145,3 +145,17 @@ class AuthTests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(response.data["detail"]["code"], "token_owner_mismatch")
+
+    def test_registration_uses_configured_password_policy(self):
+        for password in ("12345678", "nocapitals!458", "NoSymbols456"):
+            response = self.client.post(self.register_url, {
+                "name": "New", "email": "new@example.org", "password": password,
+            })
+            self.assertEqual(response.status_code, 400)
+        self.assertFalse(User.objects.filter(email="new@example.org").exists())
+
+    def test_invalid_password_queries_account_once(self):
+        from django.contrib.auth import authenticate
+
+        with self.assertNumQueries(1):
+            self.assertIsNone(authenticate(username=self.user.email, password="wrong"))

@@ -1,5 +1,6 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.db.models import Q
 from rest_framework.generics import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers
@@ -51,6 +52,22 @@ class ReviewDetailSerializer(ReviewQuestionSerializer):
         fields = ReviewQuestionSerializer.Meta.fields + ["author_name", "reviews"]
 
 
+IMPORTED_CORRECTIONS = Q(
+    import_key__isnull=False, submitted_by__isnull=True, status__in=Question.CORRECTABLE,
+)
+
+
+def archive_locked(question, actor):
+    """Called after locking an editable submission owned by actor."""
+    previous = question.status
+    question.status = Status.ARCHIVED
+    question.save(update_fields=["status", "updated_at"])
+    question.reviews.create(
+        actor=actor, action=QuestionReview.Action.ARCHIVE, created_at=timezone.now(),
+        previous_status=previous, new_status=Status.ARCHIVED,
+    )
+
+
 Action = QuestionReview.Action
 DECISIONS = {
     Action.APPROVE: Status.APPROVED,
@@ -71,10 +88,14 @@ def validate_publication(question):
 
 
 @transaction.atomic
-def transition(*, pk, actor, action, feedback="", duplicate_of=None):
+def transition(*, pk, actor, action, feedback="", duplicate_of=None, imported=False):
     resubmitting = action == Action.RESUBMIT
     questions = Question.objects.select_for_update()
-    if resubmitting:
+    if imported:
+        if not actor.is_staff or not resubmitting:
+            raise PermissionDenied()
+        questions = questions.filter(import_key__isnull=False, submitted_by__isnull=True)
+    elif resubmitting:
         questions = questions.filter(submitted_by=actor)
     elif not actor.is_staff:
         raise PermissionDenied()

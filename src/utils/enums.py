@@ -15,6 +15,7 @@ class Level(TextChoices):
 
 
 class Status(TextChoices):
+    ARCHIVED = "archived", "Archived"
     CHANGES_REQUESTED = "changes_requested", _("Changes requested")
     DUPLICATE = "duplicate", _("Duplicate")
     PENDING = "pending", _("Pending")

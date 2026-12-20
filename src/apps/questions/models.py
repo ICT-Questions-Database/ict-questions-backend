@@ -126,6 +126,7 @@ class CorrectAnswersSources(Model):
 
 class QuestionReview(Model):
     class Action(TextChoices):
+        ARCHIVE = "archive", "Archive"
         APPROVE = "approve", "Approve"
         REJECT = "reject", "Reject"
         REQUEST_CHANGES = "request_changes", "Request changes"

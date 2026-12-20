@@ -35,7 +35,7 @@ class EmailVerificationTests(APITestCase):
 
     @patch("apps.authentication.tasks.send_verification_email.delay")
     def test_registration_enqueues_after_commit(self, delay):
-        data = {"name": "New", "email": "new@example.com", "password": "password123"}
+        data = {"name": "New", "email": "new@example.com", "password": "Coral!Meadow83"}
         with self.captureOnCommitCallbacks(execute=True):
             response = self.client.post(reverse("register"), data)
             self.assertEqual(response.status_code, 201)
@@ -118,7 +118,7 @@ class EmailVerificationTests(APITestCase):
 
     @patch("apps.authentication.tasks.send_verification_email.delay", side_effect=OSError)
     def test_broker_failure_preserves_registration_for_resend(self, delay):
-        data = {"name": "New", "email": "new@example.com", "password": "password123"}
+        data = {"name": "New", "email": "new@example.com", "password": "Coral!Meadow83"}
         with self.assertLogs("django", level="ERROR"):
             with self.captureOnCommitCallbacks(execute=True):
                 response = self.client.post(reverse("register"), data)

@@ -8,3 +8,12 @@ class CanEditAlternative(BasePermission):
             question.status in question.AUTHOR_EDITABLE
             and question.submitted_by_id == request.user.pk
         )
+
+
+class CanConsultQuestions(BasePermission):
+    message = "Finalize o simulado para consultar questões."
+
+    def has_permission(self, request, view):
+        from apps.exams.models import ExamAttempt
+
+        return not ExamAttempt.objects.filter(user=request.user, end_date__isnull=True).exists()

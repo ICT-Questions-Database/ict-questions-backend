@@ -9,7 +9,7 @@ from rest_framework_simplejwt.exceptions import TokenError
 from django.contrib.auth import authenticate
 
 from apps.users.models import User
-from utils.validators import validate_unique_email
+from utils.validators import validate_account_password, validate_unique_email
 from utils.errors import GenericError
 
 
@@ -28,6 +28,11 @@ class UserRegistrationSerializer(ModelSerializer):
             "updated_at",
         ]
         read_only_fields = ["id", "created_at", "updated_at"]
+
+    def validate(self, attrs):
+        user = User(email=attrs["email"], name=attrs["name"])
+        validate_account_password(attrs["password"], user, "password")
+        return attrs
 
     def create(self, validated_data):
         password = validated_data.pop("password")
