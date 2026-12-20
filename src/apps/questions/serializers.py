@@ -28,7 +28,7 @@ class AlternativeSerializer(ModelSerializer):
     def validate_question(self, question):
         user = self.context["request"].user
         if not user.is_staff and (
-            question.submitted_by_id != user.pk or question.status != Status.PENDING
+            question.submitted_by_id != user.pk or question.status not in question.AUTHOR_EDITABLE
         ):
             raise PermissionDenied()
         if self.instance and self.instance.question_id != question.pk:
@@ -45,6 +45,7 @@ class AlternativeSerializer(ModelSerializer):
         position = next(i for i in range(1, len(used) + 2) if i not in used)
         item = super().create({**validated_data, "position": position})
         check_format(question)
+        question.log_staff_edit(self.context["request"].user, [f"alternative:{item.pk}"])
         return item
 
     @transaction.atomic
@@ -59,6 +60,7 @@ class AlternativeSerializer(ModelSerializer):
             validated_data.update(explanation="", explanation_by=None, explanation_at=None)
         item = super().update(instance, validated_data)
         check_format(question)
+        question.log_staff_edit(self.context["request"].user, [f"alternative:{item.pk}"])
         return item
 
     class Meta:
@@ -121,7 +123,13 @@ class QuestionSerializer(ModelSerializer):
         question = get_object_or_404(
             self.context["view"].get_queryset().select_for_update(), pk=instance.pk
         )
-        return self.update_locked(question, validated_data)
+        fields = [
+            key for key, value in validated_data.items()
+            if key == "alternatives" or getattr(question, key) != value
+        ]
+        question = self.update_locked(question, validated_data)
+        question.log_staff_edit(self.context["request"].user, fields)
+        return question
 
     def update_locked(self, question, validated_data, *, complete=False):
         if any(
