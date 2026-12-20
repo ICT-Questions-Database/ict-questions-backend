@@ -28,6 +28,7 @@ class Question(Model):
     CORRECTABLE = (Status.REJECTED, Status.CHANGES_REQUESTED)
     AUTHOR_EDITABLE = (Status.PENDING, *CORRECTABLE)
 
+    import_key = CharField(max_length=129, null=True, unique=True, editable=False)
     submitted_by = ForeignKey(settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, blank=True, related_name="user")
     reviewed_by = ForeignKey(settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, blank=True, related_name="reviewer")
 
