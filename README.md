@@ -22,6 +22,10 @@ Preencha os arquivos .env e .env.docker completos
 docker compose up --build
 ```
 
+## Política de senhas
+
+Cadastro e recuperação aplicam os mesmos validadores do Django. A senha precisa ter pelo menos oito caracteres, uma letra maiúscula e um caractere especial aceito. Senhas comuns, inteiramente numéricas ou muito semelhantes aos atributos da conta podem ser recusadas. A mudança vale para novas senhas e preserva o login das contas existentes.
+
 ## Confirmação de e-mail
 
 O backend aplica as migrations ao iniciar pelo Docker Compose. A API e o worker precisam usar o mesmo banco, `SECRET_KEY`, broker e configurações de e-mail.
@@ -182,6 +186,8 @@ curl -X POST "$API_URL/api/v1/questions/" \
 
 - `GET /api/v1/questions/my-submissions/` lista as próprias submissões em todos os estados. A rota `my-pending/` continua disponível para listar apenas as pendentes.
 - `GET /api/v1/questions/my-submissions/{id}/` retorna o detalhe. `PUT` e `PATCH` aceitam pendências, rejeições e pedidos de alteração do próprio autor. `DELETE` aceita somente pendências. Registros fora do escopo retornam HTTP 404.
+- Após aplicar a migration `questions.0011_archive_submissions`, `DELETE` em `my-submissions/` ou `my-pending/` mantém o HTTP 204. Uma pendência com histórico passa para `archived` e preserva alternativas, evidências e revisões. Apenas pendências sem histórico são excluídas fisicamente.
+- Para arquivar explicitamente uma pendência, rejeição ou pedido de alteração, use `POST /api/v1/questions/my-submissions/{id}/archive/` sem corpo. A submissão continua visível ao autor em `my-submissions/` e sai da fila de revisão. O arquivo é somente leitura e não admite reenvio.
 - Para editar várias alternativas existentes, envie seus IDs e os campos alterados. A API preserva as posições e os vínculos com as fontes e valida o resultado completo antes de confirmar a alteração. IDs repetidos ou de outra questão invalidam toda a operação.
 - Use as rotas de alternativas para adicionar ou remover itens e as [rotas de evidências](#evidências-privadas-e-justificativas) para enviar, substituir ou excluir fontes depois do cadastro.
 
@@ -204,7 +210,9 @@ As rotas administrativas começam em `/api/v1/questions/review/` e exigem `is_st
 |---|---|---|
 | GET | raiz da fila | Listar pendências |
 | GET | `{id}/` | Abrir uma questão para revisão |
-| PATCH | `{id}/` | Corrigir conteúdo pendente ou aprovado sem mudar o estado |
+| GET | `imported-corrections/` | Listar importações sem autor rejeitadas ou com alterações solicitadas |
+| PATCH | `{id}/` | Corrigir conteúdo pendente, aprovado ou da fila de importações para correção |
+| POST | `{id}/resubmit/` | Devolver uma importação corrigida à fila de pendências sem alterar a autoria |
 | POST | `{id}/approve/` | Aprovar após validar a estrutura, inclusive quando o administrador é o autor |
 | POST | `{id}/reject/` | Rejeitar com motivo obrigatório em `feedback` |
 | POST | `{id}/request-changes/` | Solicitar alterações, com orientações em `feedback` |
@@ -214,6 +222,27 @@ As rotas administrativas começam em `/api/v1/questions/review/` e exigem `is_st
 Use `{}` para aprovar sem comentário, `{"feedback":"Please check the answer key."}` para informar o motivo da rejeição e `{"duplicate_of":42}` para apontar a original. As decisões só se aplicam a questões pendentes. A alteração direta de `status` na rota administrativa de edição retorna HTTP 400. Se outra decisão já tiver sido registrada, a API retorna HTTP 409.
 
 Questões aprovadas sem gabarito ou sem justificativas completas podem aparecer na consulta. Para indicar ausência de gabarito, use `has_answer_key=false` e nenhuma opção marcada. A aprovação exige a quantidade correta de alternativas e um gabarito consistente quando declarado. Aprovar a questão não valida as evidências automaticamente.
+
+### Edição administrativa
+
+A administração pode corrigir uma questão aprovada mantendo a aprovação. Em `PATCH /api/v1/questions/review/{id}/`, combine mudanças de tipo, edição de itens existentes em `alternatives`, inclusões em `add_alternatives` e remoções em `remove_alternative_ids`. Exemplo para converter uma questão de quatro itens em verdadeiro ou falso, mantendo os IDs 101 e 102.
+
+```json
+{
+  "question_type": "true_false",
+  "alternatives": [
+    {"id": 101, "text": "True", "is_correct": true},
+    {"id": 102, "text": "False", "is_correct": false}
+  ],
+  "remove_alternative_ids": [103, 104]
+}
+```
+
+Para adicionar itens, use por exemplo `"add_alternatives": [{"text": "C", "is_correct": false}, {"text": "D", "is_correct": false}]` junto com o novo tipo. A validação considera o conjunto final. Um erro desfaz a operação inteira. Os itens mantidos preservam as fontes. Remover uma alternativa exclui as evidências associadas a ela. A API recusa a remoção de uma alternativa usada em uma resposta anterior.
+
+Alterações no tipo, enunciado ou disponibilidade de gabarito invalidam todas as justificativas. Mudar o texto ou a marcação de uma alternativa invalida a justificativa daquele item. Repetir valores idênticos não cria uma edição no histórico. Reenviar uma evidência idêntica preserva a autoria e a validação.
+
+Para importações com chave de origem e sem autor, qualquer administrador pode corrigir uma rejeição ou pedido de alteração e chamar `POST /api/v1/questions/review/{id}/resubmit/`. A aprovação continua exigindo uma decisão explícita. O histórico registra quem corrigiu e reenviou a questão.
 
 ### Correção pelo autor
 
