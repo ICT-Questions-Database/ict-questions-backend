@@ -114,7 +114,7 @@ A listagem aceita filtros como `?question_type=single_answer&question_type=multi
 
 As migrations 0005 e 0006 renomeiam os campos de gabarito e datas, preservam as relações e ordenam as alternativas por ID. A classificação usa o indicador de múltiplas respostas. Somente pares com os textos True e False e sem o indicador múltiplo tornam-se `true_false`. Questões aprovadas inconsistentes e registros com estado desconhecido voltam para a fila de revisão. As rejeições são preservadas.
 
-Antes de aplicar em um banco existente, faça backup e verifique a fila após a migração. A reversão recompõe os indicadores antigos, mas não restaura a grafia original da track e do nível nem o estado anterior dos registros encaminhados à revisão. A fixture legada de Computing ainda exige a conversão prevista na etapa 10.
+Antes de aplicar em um banco existente, faça backup e verifique a fila após a migração. A reversão recompõe os indicadores antigos, mas não restaura a grafia original da track e do nível nem o estado anterior dos registros encaminhados à revisão. Para a fixture legada de Computing, use o comando de importação descrito abaixo.
 
 ## Evidências privadas e justificativas
 
@@ -237,3 +237,66 @@ Aplique a migration `questions.0009_question_reports`. Todas as rotas abaixo exi
 A fila usa `status=pending` por padrão. Para consultar decisões, use `?status=resolved` ou `?status=dismissed`. Apenas contas com `is_staff` acessam a fila, os detalhes e a resolução.
 
 Cada usuário pode manter uma denúncia pendente por questão. Repetir o envio enquanto ela estiver pendente ou tentar substituir uma decisão retorna HTTP 409. Após o encerramento, um novo envio cria outro registro. A justificativa da decisão é obrigatória. Para corrigir o conteúdo, use a rota de revisão separadamente. A denúncia e o encerramento preservam a publicação da questão.
+
+### Importação de Computing HCIA
+
+Use o comando específico para `computing_questions.json`. O arquivo original contém campos antigos e IDs de fontes repetidos. Carregá-lo diretamente com `loaddata` pode causar colisões.
+
+Após aplicar as migrations, simule a importação a partir da raiz do repositório.
+
+```bash
+cd src
+uv run --no-sync --env-file ../.env python manage.py import_computing --dry-run > /tmp/computing-preview.json
+```
+
+Confira o relatório JSON e o banco de destino. Para gravar, execute em `src/` sem a opção de simulação.
+
+```bash
+uv run --no-sync --env-file ../.env python manage.py import_computing > /tmp/computing-import.json
+```
+
+O comando grava questões, alternativas e URLs em uma transação. As questões válidas da carga inicial entram aprovadas para consulta, inclusive em produção. O histórico identifica a carga legada. As URLs ficam pendentes de revisão e a carga não habilita estudo ou simulado por si só. A data antiga `approved_at` segue a migração histórica para `created_at`. Nenhum autor, revisor ou texto explicativo é atribuído.
+
+A migration `0010_question_import_key` cria uma chave única opcional para a origem. Reexecutar o comando ignora IDs já importados, inclusive após edições ou rejeições. Dados carregados antes por outros meios não têm essa chave e podem gerar duplicatas. Reverter a migration remove o vínculo com a fixture.
+
+Na primeira carga em banco vazio, das 697 questões, 645 passam na validação estrutural (490 de resposta única, 4 múltiplas e 151 verdadeiro/falso), com 2.278 alternativas e 305 URLs.
+
+- `rejected` lista os 52 IDs com problemas de formato. Corrija na origem e simule novamente.
+- `missing_markings` registra cinco gabaritos declarados sem marcação. Os itens 50 e 183 entram sem gabarito. Os demais falham na validação de formato. `without_key` identifica itens originalmente declarados sem gabarito e sem marcações.
+- `repeated_text` agrupa enunciados iguais para conferência, sem descartar automaticamente as questões.
+- `invalid_sources` identifica 377 referências textuais sem URL, preservadas no arquivo original. Das 320 URLs, 15 pertencem a questões excluídas da carga. `repeated_source_ids` registra IDs repetidos, mantendo cada vínculo separado.
+
+### Novos lotes JSON
+
+Use uma lista de questões no formato da submissão integrada. Cada questão deve ter um `external_id` textual estável dentro do lote e todas as alternativas. As fontes opcionais são URLs.
+
+```json
+[
+  {
+    "external_id": "q001",
+    "track": "network",
+    "level": "hcia",
+    "question_type": "true_false",
+    "text": "O TCP é orientado à conexão.",
+    "has_answer_key": true,
+    "alternatives": [
+      {"text": "True", "is_correct": true},
+      {"text": "False", "is_correct": false}
+    ]
+  }
+]
+```
+
+Em `src/`, simule primeiro e escolha uma das duas formas de gravação.
+
+```bash
+uv run --no-sync --env-file ../.env python manage.py import_questions lote.json --batch network-01 --dry-run
+# Importar para revisão
+uv run --no-sync --env-file ../.env python manage.py import_questions lote.json --batch network-01
+# Ou aprovar na primeira importação
+uv run --no-sync --env-file ../.env python manage.py import_questions lote.json --batch network-01 --approve-as admin@example.org
+```
+
+O comando é para operadores com acesso confiável ao servidor. O e-mail identifica um administrador ativo para o histórico e não autentica o operador. O JSON não controla a aprovação. As fontes continuam pendentes.
+
+Use de 1 a 64 letras ASCII, números, hífens ou sublinhados no lote e no ID. O lote `computing` é reservado à fixture inicial. A chave interna `import_key` combina lote e ID. Repita o mesmo lote para acrescentar itens sem alterar os anteriores. Mudar o lote permite reutilizar IDs e pode duplicar conteúdo. Se algum item novo falhar na validação, nada é gravado. Para aprovar itens já importados como pendentes, use a revisão administrativa.
