@@ -2,12 +2,12 @@ from drf_spectacular.utils import extend_schema_view, extend_schema
 
 exam_attempt_schema = extend_schema_view(
     list=extend_schema(
-        summary="Lists all authenticated user questions",
-        description="Lists all authenticated user questions at once.",
+        summary="List your exam attempts",
+        description="Only attempts owned by the authenticated user are visible.",
     ),
     retrieve=extend_schema(
-        summary="Retrieve a specific question",
-        description="Retrieve a specific question from the authenticated user.",
+        summary="Retrieve your exam attempt",
+        description="Only the owner can retrieve an attempt.",
     ),
     start_exam=extend_schema(
         summary="Creates an exam instance",
@@ -15,7 +15,7 @@ exam_attempt_schema = extend_schema_view(
     ),
     finish_exam=extend_schema(
         summary="Updates an exam instance",
-        description="Updates an exam instance filling the incomplete data.",
+        description="Only the owner can finish an attempt.",
     ),
 )
 
@@ -29,7 +29,7 @@ exam_question_schema = extend_schema_view(
         description="Retrieve a specific question from the authenticated user.",
     ),
     create=extend_schema(
-        summary="Creates an exam_question object",
-        description="Creates an exam_question object."
+        summary="Link a question to your exam attempt",
+        description="Staff only. The attempt must belong to the authenticated user."
     )
 )

@@ -3,11 +3,11 @@ from drf_spectacular.utils import extend_schema_view, extend_schema
 question_schema = extend_schema_view(
     list=extend_schema(
         summary="List questions",
-        description="Retrieve a paginated list of questions."
+        description="List approved questions for authenticated users. Author and reviewer IDs are private."
     ),
     create=extend_schema(
         summary="Create a question",
-        description="Create a new question object."
+        description="Submit a pending question as the authenticated user. Authorship and review fields are server-managed."
     ),
     retrieve=extend_schema(
         summary="Retrieve a question",
@@ -49,7 +49,7 @@ pending_questions_schema = extend_schema_view(
 review_questions_schema = extend_schema_view(
     list=extend_schema(
         summary="List all pending questions to be reviewed",
-        description="List all the questions awaiting to be reviewed",
+        description="Staff only. List pending questions with author information.",
     ),
     retrieve=extend_schema(
         summary="Retrieve a specific pending question",
@@ -65,6 +65,9 @@ review_questions_schema = extend_schema_view(
     ),
 )
 
+ALTERNATIVE_ACCESS = "Staff or the author of a pending question."
+
+
 alternative_schema = extend_schema_view(
     list=extend_schema(
         summary="List alternatives",
@@ -73,7 +76,7 @@ alternative_schema = extend_schema_view(
     ),
     create=extend_schema(
         summary="Create an alternative",
-        description="Create a new alternative object.",
+        description=ALTERNATIVE_ACCESS,
         tags=["alternatives"]
     ),
     retrieve=extend_schema(
@@ -83,17 +86,17 @@ alternative_schema = extend_schema_view(
     ),
     destroy=extend_schema(
         summary="Delete an alternative",
-        description="Delete an alternative object by its ID.",
+        description=ALTERNATIVE_ACCESS,
         tags=["alternatives"]
     ),
     update=extend_schema(
         summary="Update an alternative",
-        description="Update all fields of an alternative object.",
+        description=ALTERNATIVE_ACCESS,
         tags=["alternatives"]
     ),
     partial_update=extend_schema(
         summary="Partially update an alternative",
-        description="Update some fields of an alternative object.",
+        description=ALTERNATIVE_ACCESS,
         tags=["alternatives"]
     ),
 )
@@ -101,32 +104,32 @@ alternative_schema = extend_schema_view(
 correct_answers_sources_schema = extend_schema_view(
     list=extend_schema(
         summary="List correct answer sources",
-        description="Retrieve a list of sources for correct answers. Staff users may filter by question ID using the `?question_id=` parameter.",
+        description="Supply question_id. Students can read approved questions’ sources and their own pending submissions’ sources.",
         tags=["correct_answers_sources"]
     ),
     create=extend_schema(
         summary="Create a correct answer source",
-        description="Create a new correct answer source object.",
+        description="Staff only. Create a new correct answer source object.",
         tags=["correct_answers_sources"]
     ),
     retrieve=extend_schema(
         summary="Retrieve a correct answer source",
-        description="Retrieve a single correct answer source by its ID.",
+        description="Supply question_id. The same visibility rules apply as for the source list.",
         tags=["correct_answers_sources"]
     ),
     destroy=extend_schema(
         summary="Delete a correct answer source",
-        description="Delete a correct answer source object by its ID.",
+        description="Staff only. Delete a correct answer source object by its ID.",
         tags=["correct_answers_sources"]
     ),
     update=extend_schema(
         summary="Update a correct answer source",
-        description="Update all fields of a correct answer source object.",
+        description="Staff only. Update all fields of a correct answer source object.",
         tags=["correct_answers_sources"]
     ),
     partial_update=extend_schema(
         summary="Partially update a correct answer source",
-        description="Update some fields of a correct answer source object.",
+        description="Staff only. Update some fields of a correct answer source object.",
         tags=["correct_answers_sources"]
     ),
 )

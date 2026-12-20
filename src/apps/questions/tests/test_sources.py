@@ -94,3 +94,14 @@ class CorrectAnswersSourcesViewSetTests(APITestCase):
             with self.subTest(action=action):
                 res = call()
                 self.assertEqual(res.status_code, expected_status)
+
+    def test_another_students_pending_sources_are_private(self):
+        self.question.status = Status.PENDING
+        self.question.submitted_by = self.staff
+        self.question.save()
+        self.auth_as(self.user)
+        res = self.client.get(self.list_url, {"question_id": self.question.pk})
+        self.assertEqual(res.data, [])
+        self.assertEqual(self.client.get(self.detail_url).status_code, status.HTTP_404_NOT_FOUND)
+        self.auth_as(self.staff)
+        self.assertEqual(self.client.get(self.detail_url).status_code, status.HTTP_200_OK)
