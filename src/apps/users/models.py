@@ -83,6 +83,9 @@ class AbstractUser(AbstractBaseUser, PermissionsMixin):
 
 
 class User(AbstractUser):
+    email_verified_at = DateTimeField(null=True, blank=True, editable=False)
+    verification_sent_at = DateTimeField(null=True, blank=True, editable=False)
+
     class Meta:
         db_table = "users"
 
