@@ -104,7 +104,7 @@ Use `question_type` e `has_answer_key` ao criar uma questão em `POST /api/v1/qu
 | `multiple_answer` | 4 | 2 a 4 |
 | `true_false` | True e False | 1 |
 
-O cadastro inicia uma questão pendente. Nesta etapa, as alternativas ainda são gravadas separadamente. Para `true_false`, a API cria as duas opções sem marcação. Use `PATCH /api/v1/questions/alternatives/{id}/` com `{"is_correct": true}` para indicar a correta. Para os demais tipos, envie cada item a `POST /api/v1/questions/alternatives/` com `question`, `text` e `is_correct`. A API atribui a posição automaticamente.
+O cadastro inicia uma questão pendente. Para enviar tudo de uma vez, veja [Submissões integradas](#submissões-integradas). Sem o campo `alternatives`, permanece disponível a criação por etapas. Para `true_false`, a API cria as duas opções sem marcação. Use `PATCH /api/v1/questions/alternatives/{id}/` com `{"is_correct": true}` para indicar a correta. Para os demais tipos, envie cada item a `POST /api/v1/questions/alternatives/` com `question`, `text` e `is_correct`. A API atribui a posição automaticamente.
 
 Uma pendência pode ficar incompleta durante a montagem. O texto de cada opção deve ser distinto, desconsiderando espaços externos e caixa. Sem gabarito, nenhuma alternativa pode ser marcada como correta. Alterações em alternativas de questões aprovadas devem preservar a quantidade e o gabarito válidos. Não é possível mover uma alternativa entre questões.
 
@@ -138,3 +138,60 @@ Para URL, envie `{"alternative":123,"source":"https://example.org/reference"}`. 
 As imagens ficam no PostgreSQL e não possuem URL pública. A listagem omite os bytes. O Pillow verifica o formato real, com limite de 5 MiB e 16 megapixels por imagem estática PNG, JPEG ou WebP. Inclua o espaço dos arquivos no dimensionamento dos backups. Reverter a migration remove os campos de imagem, revisão e justificativa. Faça backup antes de reverter.
 
 O envio de evidências é opcional. Para ter conteúdo suficiente para estudo, a questão deve estar aprovada, ter gabarito consistente e texto validado em cada alternativa correta. Alterar o texto ou a correção de uma alternativa remove sua justificativa. Alterar o enunciado, o tipo ou a disponibilidade de gabarito remove todas as justificativas da questão para nova revisão.
+
+## Submissões integradas
+
+Use `POST /api/v1/questions/` com autenticação. Quando `alternatives` está presente, envie todas as opções. Uma lista vazia ou incompleta é inválida. A API valida o gabarito e grava a questão, as alternativas e as evidências em uma transação. Em caso de falha, nenhum registro da submissão é salvo. O autor é o usuário autenticado. Mesmo uma questão enviada por administrador começa em `pending`.
+
+Exemplo com `Content-Type: application/json`
+
+```json
+{
+  "text": "Which protocol resolves domain names?",
+  "track": "network",
+  "level": "hcia",
+  "question_type": "single_answer",
+  "has_answer_key": true,
+  "alternatives": [
+    {
+      "text": "DNS",
+      "is_correct": true,
+      "sources": [{"source": "https://www.rfc-editor.org/rfc/rfc1034"}]
+    },
+    {"text": "FTP"},
+    {"text": "SSH"},
+    {"text": "SNMP"}
+  ]
+}
+```
+
+A posição corresponde à ordem da lista. O padrão de `is_correct` é `false`. Em questões sem gabarito, use `has_answer_key: false` e não marque nenhuma opção. Para verdadeiro/falso, envie exatamente as duas opções no modo integrado. A resposta HTTP 201 traz os IDs das alternativas e omite as evidências privadas.
+
+### Imagens na mesma requisição
+
+Use `multipart/form-data`. O campo de texto `payload` contém o JSON da questão. Repita o campo `images` para cada arquivo. O número em `image` é o índice do arquivo na sequência, começando em zero. Cada arquivo precisa ser referenciado uma única vez. URL e imagem são entradas separadas de `sources`.
+
+```bash
+curl -X POST "$API_URL/api/v1/questions/" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -F 'payload={"text":"Is TCP connection-oriented?","track":"network","level":"hcia","question_type":"true_false","has_answer_key":true,"alternatives":[{"text":"True","is_correct":true,"sources":[{"image":0},{"source":"https://www.rfc-editor.org/rfc/rfc9293"}]},{"text":"False"}]}' \
+  -F 'images=@reference.png'
+```
+
+### Acompanhamento pelo autor
+
+- `GET /api/v1/questions/my-submissions/` lista as próprias submissões em todos os estados. A rota `my-pending/` continua disponível para listar apenas as pendentes.
+- `GET /api/v1/questions/my-submissions/{id}/` retorna o detalhe. `PUT`, `PATCH` e `DELETE` aceitam somente pendências do próprio autor. Registros fora do escopo retornam HTTP 404.
+- Para editar várias alternativas existentes, envie seus IDs e os campos alterados. A API preserva as posições e os vínculos com as fontes e valida o resultado completo antes de confirmar a alteração. IDs repetidos ou de outra questão invalidam toda a operação.
+- Use as rotas de alternativas para adicionar ou remover itens e as [rotas de evidências](#evidências-privadas-e-justificativas) para enviar, substituir ou excluir fontes depois do cadastro.
+
+Exemplo de `PATCH` para mudar o gabarito de resposta única entre duas opções existentes
+
+```json
+{
+  "alternatives": [
+    {"id": 101, "is_correct": false},
+    {"id": 102, "is_correct": true}
+  ]
+}
+```
