@@ -115,3 +115,26 @@ A listagem aceita filtros como `?question_type=single_answer&question_type=multi
 As migrations 0005 e 0006 renomeiam os campos de gabarito e datas, preservam as relações e ordenam as alternativas por ID. A classificação usa o indicador de múltiplas respostas. Somente pares com os textos True e False e sem o indicador múltiplo tornam-se `true_false`. Questões aprovadas inconsistentes e registros com estado desconhecido voltam para a fila de revisão. As rejeições são preservadas.
 
 Antes de aplicar em um banco existente, faça backup e verifique a fila após a migração. A reversão recompõe os indicadores antigos, mas não restaura a grafia original da track e do nível nem o estado anterior dos registros encaminhados à revisão. A fixture legada de Computing ainda exige a conversão prevista na etapa 10.
+
+## Evidências privadas e justificativas
+
+A partir da migration `questions.0007_alternative_evidence`, o banco de questões retorna o campo textual `alternatives[].explanation`. Somente administradores podem definir o texto e incluir nele as URLs pertinentes. Validar uma evidência não publica automaticamente o seu conteúdo. Uma alternativa pode ter justificativa validada sem URL pública.
+
+**Mudança de acesso.** A rota `correct-answers-source/` deixa de fornecer as fontes brutas das questões aprovadas aos estudantes. O administrador vê todas as evidências. Um estudante pode enviar, consultar, substituir e excluir apenas suas próprias evidências em questões pendentes de sua autoria. Um registro fora desse escopo não aparece na listagem e retorna 404 no detalhe, inclusive no download.
+
+Todas as rotas abaixo usam o prefixo `/api/v1/questions/` e exigem autenticação.
+
+| Método | Caminho | Uso |
+|---|---|---|
+| POST | `correct-answers-source/` | Uma evidência por envio, repetível para a mesma alternativa |
+| GET | `correct-answers-source/?question_id=42` | Listar evidências privadas de uma questão |
+| GET, PATCH, PUT, DELETE | `correct-answers-source/{id}/` | Consultar, substituir ou excluir. A alternativa não pode mudar |
+| GET | `correct-answers-source/{id}/image/` | Baixar o arquivo pela rota autenticada |
+| POST | `correct-answers-source/{id}/review/` | Administrador envia `{"status":"validated"}` ou `{"status":"rejected"}` |
+| PUT | `alternatives/{id}/explanation/` | Administrador envia `{"explanation":"Explanation in English. https://example.org/reference"}` ou texto vazio para retirar a justificativa |
+
+Para URL, envie `{"alternative":123,"source":"https://example.org/reference"}`. Para imagem, use `multipart/form-data` com os campos `alternative` e `image`. Envie somente uma URL HTTP(S) ou uma imagem por vez. Ao substituir o conteúdo, a evidência volta a `pending` e o responsável passa a ser quem fez o novo envio. As URLs antigas mantêm seus IDs e vínculos, sem aprovação ou autoria presumida.
+
+As imagens ficam no PostgreSQL e não possuem URL pública. A listagem omite os bytes. O Pillow verifica o formato real, com limite de 5 MiB e 16 megapixels por imagem estática PNG, JPEG ou WebP. Inclua o espaço dos arquivos no dimensionamento dos backups. Reverter a migration remove os campos de imagem, revisão e justificativa. Faça backup antes de reverter.
+
+O envio de evidências é opcional. Para ter conteúdo suficiente para estudo, a questão deve estar aprovada, ter gabarito consistente e texto validado em cada alternativa correta. Alterar o texto ou a correção de uma alternativa remove sua justificativa. Alterar o enunciado, o tipo ou a disponibilidade de gabarito remove todas as justificativas da questão para nova revisão.
