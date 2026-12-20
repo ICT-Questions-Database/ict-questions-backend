@@ -12,13 +12,13 @@ from .models import Alternative, Question
 from .validation import validate_alternatives
 
 
-def check_format(question):
+def check_format(question, *, complete=False):
     try:
         validate_alternatives(
             question.question_type,
             question.has_answer_key,
             list(question.alternatives.all()),
-            complete=question.status == Status.APPROVED,
+            complete=complete or question.status == Status.APPROVED,
         )
     except DjangoValidationError as error:
         raise serializers.ValidationError({"alternatives": error.messages}) from error
@@ -121,13 +121,16 @@ class QuestionSerializer(ModelSerializer):
         question = get_object_or_404(
             self.context["view"].get_queryset().select_for_update(), pk=instance.pk
         )
+        return self.update_locked(question, validated_data)
+
+    def update_locked(self, question, validated_data, *, complete=False):
         if any(
             key in validated_data and getattr(question, key) != validated_data[key]
             for key in ("text", "question_type", "has_answer_key")
         ):
             question.alternatives.update(explanation="", explanation_by=None, explanation_at=None)
         question = super().update(question, validated_data)
-        check_format(question)
+        check_format(question, complete=complete)
         return question
 
     class Meta:
