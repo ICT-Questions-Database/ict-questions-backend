@@ -300,3 +300,18 @@ uv run --no-sync --env-file ../.env python manage.py import_questions lote.json 
 O comando é para operadores com acesso confiável ao servidor. O e-mail identifica um administrador ativo para o histórico e não autentica o operador. O JSON não controla a aprovação. As fontes continuam pendentes.
 
 Use de 1 a 64 letras ASCII, números, hífens ou sublinhados no lote e no ID. O lote `computing` é reservado à fixture inicial. A chave interna `import_key` combina lote e ID. Repita o mesmo lote para acrescentar itens sem alterar os anteriores. Mudar o lote permite reutilizar IDs e pode duplicar conteúdo. Se algum item novo falhar na validação, nada é gravado. Para aprovar itens já importados como pendentes, use a revisão administrativa.
+
+### Modo Consulta
+
+Todas as rotas exigem autenticação. Use `GET /api/v1/questions/metadata/` para obter os valores aceitos em `tracks`, `levels` e `question_types`.
+
+```http
+GET /api/v1/questions/?track=cloud&track=computing&level=hcia&question_type=single_answer&search=linux&page=1&page_size=10
+GET /api/v1/questions/42/
+```
+
+A listagem e o detalhe exibem somente questões aprovadas. Repita um filtro para selecionar vários valores. Filtros diferentes são combinados por interseção. A busca `search` encontra trechos no enunciado ou nas alternativas sem diferenciar maiúsculas de minúsculas. Cada questão aparece uma vez, em ordem crescente de ID. O filtro anterior `text` continua restrito ao enunciado. Use `has_answer_key=true` ou `false` para filtrar pela disponibilidade de gabarito.
+
+O gabarito aparece imediatamente em `alternatives[].is_correct`. Quando `has_answer_key=false`, o campo agora retorna `null` em vez de um booleano. A consulta também deixa de retornar `reviewed_at`. O campo `explanation` contém somente o texto publicado ou uma string vazia. Autoria, evidências privadas e histórico administrativo ficam fora da resposta.
+
+Enquanto houver uma tentativa de simulado sem `end_date` para a conta, a lista e o detalhe retornam HTTP 403. O encerramento libera a consulta se não houver outra tentativa aberta. Os filtros por histórico de estudo ainda não estão disponíveis.
