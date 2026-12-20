@@ -83,3 +83,35 @@ A nova senha passa pelos validadores de senha do Django. Uma senha recusada reto
 Um novo envio substitui o código anterior. As duas rotas compartilham um limite de 20 requisições por minuto por IP (HTTP 429). O cache padrão do Django é local ao processo. Para compartilhar o limite entre réplicas, configure um cache comum.
 
 Aplique a migração `users.0004_password_recovery` e atualize todas as instâncias da API e do worker. O worker precisa do mesmo banco, chave de assinatura e configuração de prazo da API. Se a publicação na fila falhar, a API registra o erro e será necessário pedir outro envio após a recuperação do broker.
+
+## Tipos de questão e gabarito
+
+Use `question_type` e `has_answer_key` ao criar uma questão em `POST /api/v1/questions/`.
+
+```json
+{
+  "text": "Is TCP connection-oriented?",
+  "track": "network",
+  "level": "hcia",
+  "question_type": "true_false",
+  "has_answer_key": true
+}
+```
+
+| Tipo | Alternativas | Corretas com gabarito |
+|---|---|---|
+| `single_answer` | 4 | 1 |
+| `multiple_answer` | 4 | 2 a 4 |
+| `true_false` | True e False | 1 |
+
+O cadastro inicia uma questão pendente. Nesta etapa, as alternativas ainda são gravadas separadamente. Para `true_false`, a API cria as duas opções sem marcação. Use `PATCH /api/v1/questions/alternatives/{id}/` com `{"is_correct": true}` para indicar a correta. Para os demais tipos, envie cada item a `POST /api/v1/questions/alternatives/` com `question`, `text` e `is_correct`. A API atribui a posição automaticamente.
+
+Uma pendência pode ficar incompleta durante a montagem. O texto de cada opção deve ser distinto, desconsiderando espaços externos e caixa. Sem gabarito, nenhuma alternativa pode ser marcada como correta. Alterações em alternativas de questões aprovadas devem preservar a quantidade e o gabarito válidos. Não é possível mover uma alternativa entre questões.
+
+A listagem aceita filtros como `?question_type=single_answer&question_type=multiple_answer&has_answer_key=true`. Para compatibilidade, a API ainda aceita e retorna `has_answer` e `has_multiple_answers`. Os campos novos têm precedência. O indicador legado de múltiplas respostas não distingue verdadeiro/falso de resposta única. O peso antigo é preservado e assume 1 quando omitido.
+
+### Migração de questões existentes
+
+As migrations 0005 e 0006 renomeiam os campos de gabarito e datas, preservam as relações e ordenam as alternativas por ID. A classificação usa o indicador de múltiplas respostas. Somente pares com os textos True e False e sem o indicador múltiplo tornam-se `true_false`. Questões aprovadas inconsistentes e registros com estado desconhecido voltam para a fila de revisão. As rejeições são preservadas.
+
+Antes de aplicar em um banco existente, faça backup e verifique a fila após a migração. A reversão recompõe os indicadores antigos, mas não restaura a grafia original da track e do nível nem o estado anterior dos registros encaminhados à revisão. A fixture legada de Computing ainda exige a conversão prevista na etapa 10.
