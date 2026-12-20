@@ -24,3 +24,9 @@ class QuestionType(TextChoices):
     SINGLE_ANSWER = "single_answer", _("Single Answer")
     MULTIPLE_ANSWER = "multiple_answer", _("Multiple Answer")
     TRUE_FALSE = "true_false", _("True/False")
+
+
+class SourceStatus(TextChoices):
+    PENDING = "pending", _("Pending")
+    VALIDATED = "validated", _("Validated")
+    REJECTED = "rejected", _("Rejected")

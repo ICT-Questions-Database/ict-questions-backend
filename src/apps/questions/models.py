@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError
 
 from django.db.models import (
     Model,
@@ -13,10 +14,12 @@ from django.db.models import (
     TextField,
     URLField,
     BooleanField,
+    BinaryField,
     SET_NULL,
     CASCADE,
 )
-from utils.enums import Level, QuestionType, Status, Track
+from utils.enums import Level, QuestionType, SourceStatus, Status, Track
+from .validation import validate_alternatives
 
 
 class Question(Model):
@@ -36,6 +39,19 @@ class Question(Model):
     reviewed_at = DateTimeField(blank=True, null=True)
     updated_at = DateTimeField(auto_now=True)
 
+    def is_eligible_for_study(self):
+        if self.status != Status.APPROVED or not self.has_answer_key:
+            return False
+        items = list(self.alternatives.all())
+        try:
+            validate_alternatives(self.question_type, self.has_answer_key, items)
+        except ValidationError:
+            return False
+        return all(
+            item.explanation.strip() and item.explanation_at
+            for item in items if item.is_correct
+        )
+
     class Meta:
         db_table = "questions"
         constraints = [
@@ -51,6 +67,11 @@ class Alternative(Model):
     text = TextField()
     is_correct = BooleanField()
     position = PositiveSmallIntegerField(default=1)
+    explanation = TextField(blank=True)
+    explanation_by = ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, related_name="+"
+    )
+    explanation_at = DateTimeField(null=True)
 
     class Meta:
         db_table = "alternatives"
@@ -63,7 +84,27 @@ class Alternative(Model):
 
 class CorrectAnswersSources(Model):
     alternative = ForeignKey(Alternative, on_delete=CASCADE, related_name="sources")
-    source = URLField()
+    source = URLField(blank=True)
+    image = BinaryField(null=True)
+    image_type = CharField(max_length=32, blank=True)
+    status = CharField(max_length=12, choices=SourceStatus.choices, default=SourceStatus.PENDING)
+    submitted_by = ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, related_name="+"
+    )
+    reviewed_by = ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, related_name="+"
+    )
+    reviewed_at = DateTimeField(null=True)
+    created_at = DateTimeField(null=True, editable=False)
 
     class Meta:
         db_table = "correct_answers_sources"
+        constraints = [
+            CheckConstraint(
+                condition=(
+                    (Q(image__isnull=True, image_type="") & ~Q(source=""))
+                    | (Q(image__isnull=False, source="") & ~Q(image_type=""))
+                ),
+                name="source_url_or_image",
+            ),
+        ]
