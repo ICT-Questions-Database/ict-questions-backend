@@ -12,7 +12,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.mixins import DestroyModelMixin, UpdateModelMixin
 from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
-from utils.enums import Status
+from utils.enums import Level, QuestionType, Status, Track
 from utils.pagination import StandardResultsSetPagination
 from .evidence import EvidenceDecisionSerializer, EvidenceSerializer, ExplanationSerializer
 from .filters import QuestionFilter
@@ -20,7 +20,7 @@ from .submissions import QuestionSubmissionSerializer, SubmissionEditSerializer
 from .models import Alternative, CorrectAnswersSources, Question, QuestionReport
 from .reports import ReportSubmissionSerializer, ReportSerializer, ResolutionSerializer
 from utils.errors import GenericError
-from .permissions import CanEditAlternative
+from .permissions import CanConsultQuestions, CanEditAlternative
 from .reviews import (
     Action, DuplicateSerializer, FeedbackSerializer, RejectionSerializer,
     ReviewDetailSerializer, ReviewHistorySerializer, SubmissionHistorySerializer, transition,
@@ -31,17 +31,31 @@ from .schema import (
     question_schema,
     review_questions_schema,
 )
+from .serializers import ConsultationMetadataSerializer, ConsultationSerializer
 from .serializers import AlternativeSerializer, QuestionSerializer, ReviewQuestionSerializer, check_format
 
 
 @question_schema
 class QuestionViewSet(ModelViewSet):
-    queryset = Question.objects.filter(status=Status.APPROVED).order_by("id")
-    serializer_class = QuestionSerializer
+    queryset = Question.objects.filter(status=Status.APPROVED).prefetch_related("alternatives").order_by("id")
+    serializer_class = ConsultationSerializer
     pagination_class = StandardResultsSetPagination
     filter_backends = [DjangoFilterBackend]
     filterset_class = QuestionFilter
     http_method_names = ["get", "post"]
+
+    def get_permissions(self):
+        if self.action in ("list", "retrieve"):
+            return [IsAuthenticated(), CanConsultQuestions()]
+        return super().get_permissions()
+
+    @extend_schema(summary="Valores dos filtros de consulta", responses=ConsultationMetadataSerializer)
+    @action(detail=False, methods=["get"], url_path="metadata", url_name="metadata",
+            filter_backends=[], pagination_class=None)
+    def filter_metadata(self, request):
+        return Response({
+            "tracks": Track.values, "levels": Level.values, "question_types": QuestionType.values,
+        })
 
     def get_serializer_class(self):
         if self.action == "create":

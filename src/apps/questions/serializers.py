@@ -166,3 +166,31 @@ class ReviewQuestionSerializer(QuestionSerializer):
         read_only_fields = QuestionSerializer.Meta.read_only_fields + [
             "submitted_by", "reviewed_by"
         ]
+
+
+class ConsultationAlternativeSerializer(ModelSerializer):
+    is_correct = serializers.SerializerMethodField()
+    explanation = serializers.SerializerMethodField()
+
+    def get_is_correct(self, obj) -> bool | None:
+        return obj.is_correct if obj.question.has_answer_key else None
+
+    def get_explanation(self, obj) -> str:
+        return obj.explanation if obj.explanation_at else ""
+
+    class Meta:
+        model = Alternative
+        fields = ["id", "question", "text", "position", "is_correct", "explanation"]
+
+
+class ConsultationSerializer(QuestionSerializer):
+    alternatives = ConsultationAlternativeSerializer(many=True, read_only=True)
+
+    class Meta(QuestionSerializer.Meta):
+        fields = [field for field in QuestionSerializer.Meta.fields if field != "reviewed_at"]
+
+
+class ConsultationMetadataSerializer(serializers.Serializer):
+    tracks = serializers.ListField(child=serializers.CharField())
+    levels = serializers.ListField(child=serializers.CharField())
+    question_types = serializers.ListField(child=serializers.CharField())

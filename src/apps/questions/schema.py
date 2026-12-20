@@ -1,12 +1,16 @@
 from drf_spectacular.utils import OpenApiResponse, extend_schema_view, extend_schema
 
-from .serializers import QuestionSerializer
+from .serializers import ConsultationSerializer, QuestionSerializer
 from .submissions import MultipartSubmissionSerializer, QuestionSubmissionSerializer
 
 question_schema = extend_schema_view(
     list=extend_schema(
-        summary="List questions",
-        description="List approved questions for authenticated users. Author and reviewer IDs are private."
+        summary="Consultar questões aprovadas",
+        responses={
+            200: ConsultationSerializer(many=True),
+            403: OpenApiResponse(description="Simulado em andamento."),
+        },
+        description="Consulta por ID crescente. Repita filtros para selecionar vários valores. search busca no enunciado e nas alternativas."
     ),
     create=extend_schema(
         summary="Create a question",
@@ -26,8 +30,13 @@ question_schema = extend_schema_view(
         },
     ),
     retrieve=extend_schema(
-        summary="Retrieve a question",
-        description="Retrieve a single question by its ID."
+        summary="Consultar uma questão aprovada",
+        responses={
+            200: ConsultationSerializer,
+            403: OpenApiResponse(description="Simulado em andamento."),
+            404: OpenApiResponse(description="Questão indisponível."),
+        },
+        description="Consulta com gabarito imediato. Sem gabarito, is_correct é nulo."
     ),
     update=extend_schema(
         summary="Update a question",
