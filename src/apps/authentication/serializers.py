@@ -103,3 +103,12 @@ class VerifyEmailSerializer(Serializer):
 
 class ResendVerificationSerializer(Serializer):
     email = EmailField(max_length=254)
+
+
+class ForgotPasswordSerializer(Serializer):
+    email = EmailField(max_length=254)
+
+
+class ResetPasswordSerializer(ForgotPasswordSerializer):
+    token = CharField(max_length=128, write_only=True)
+    new_password = CharField(max_length=256, write_only=True)

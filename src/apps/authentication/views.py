@@ -3,26 +3,32 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework.generics import CreateAPIView, GenericAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework.throttling import AnonRateThrottle
 
 from apps.users.serializers import UserSerializer
 from utils.errors import GenericError
 from .schemas import (
+    forgot_password_schema,
     login_schema,
     logout_schema,
     register_schema,
     resend_schema,
+    reset_password_schema,
     verify_email_schema,
 )
 
 from .serializers import (
+    ForgotPasswordSerializer,
     ResendVerificationSerializer,
+    ResetPasswordSerializer,
     UserLoginSerializer,
     UserLogoutSerializer,
     UserRegistrationSerializer,
     VerifyEmailSerializer,
 )
-from .tasks import schedule_verification
+from .recovery import reset_password
+from .session_tokens import SessionRefreshToken
+from .tasks import schedule_password_reset, schedule_verification
 from .verification import confirm_email, eligible_recipients
 
 
@@ -63,7 +69,7 @@ class LoginView(GenericAPIView):
 
         user = serializer.validated_data["user"]
         
-        refresh = RefreshToken.for_user(user)
+        refresh = SessionRefreshToken.for_user(user)
 
         return Response(
             {
@@ -129,3 +135,39 @@ class ResendVerificationView(GenericAPIView):
             {"message": _("Se houver um cadastro pendente de confirmação, enviaremos um e-mail.")},
             status=202,
         )
+
+
+class RecoveryThrottle(AnonRateThrottle):
+    scope = "password_recovery"
+    rate = "20/min"
+
+
+@forgot_password_schema
+class ForgotPasswordView(GenericAPIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [RecoveryThrottle]
+    serializer_class = ForgotPasswordSerializer
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        schedule_password_reset(serializer.validated_data["email"])
+        return Response(
+            {"message": _("Se a conta estiver habilitada, enviaremos um código por e-mail.")},
+            status=202,
+        )
+
+
+@reset_password_schema
+class ResetPasswordView(GenericAPIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [RecoveryThrottle]
+    serializer_class = ResetPasswordSerializer
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        reset_password(**serializer.validated_data)
+        return Response({"message": _("Senha redefinida. Faça login novamente.")})
