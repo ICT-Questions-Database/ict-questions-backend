@@ -3,26 +3,16 @@ from django.db.models import (
     ForeignKey,
     FloatField,
     CharField,
-    TextChoices,
     DateTimeField,
     DurationField,
     CASCADE,
 )
 from apps.questions.models import Question
 from django.conf import settings
+from utils.enums import Level, Track
 
 
 class ExamAttempt(Model):
-    class Track(TextChoices):
-        CLOUD = "cloud", "Cloud"
-        NETWORK = "network", "Network"
-        COMPUTING = "computing", "Computing"
-
-    class Level(TextChoices):
-        HCIA = "hcia", "HCIA"
-        HCIP = "hcip", "HCIP"
-        HCIE = "hcie", "HCIE"
-
     user = ForeignKey(settings.AUTH_USER_MODEL, on_delete=CASCADE)
     grade = FloatField()
     track = CharField(max_length=50, choices=Track.choices)

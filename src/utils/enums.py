@@ -20,3 +20,7 @@ class Status(TextChoices):
     REJECTED = "rejected", _("Rejected")
 
 
+class QuestionType(TextChoices):
+    SINGLE_ANSWER = "single_answer", _("Single Answer")
+    MULTIPLE_ANSWER = "multiple_answer", _("Multiple Answer")
+    TRUE_FALSE = "true_false", _("True/False")

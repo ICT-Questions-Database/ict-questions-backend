@@ -20,8 +20,8 @@ class CorrectAnswersSourcesViewSetTests(APITestCase):
             text="What is 2+2",
             level=Level.HCIA,
             status=Status.APPROVED,
-            has_answer=True,
-            has_multiple_answers=False,
+            has_answer_key=True,
+            question_type="single_answer",
             track=Track.CLOUD,
             weight=1.0,
         )
