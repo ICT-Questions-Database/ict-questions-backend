@@ -16,6 +16,7 @@ def eligible_recipients():
     return User.objects.filter(
         Q(verification_sent_at__isnull=True) | Q(verification_sent_at__lte=cutoff),
         is_active=False,
+        approval_status=User.ApprovalStatus.PENDING,
         email_verified_at__isnull=True,
     )
 
@@ -42,4 +43,5 @@ def confirm_email(token):
         verification_sent_at=sent_at,
         email_verified_at__isnull=True,
         is_active=False,
+        approval_status=User.ApprovalStatus.PENDING,
     ).update(email_verified_at=timezone.now()) == 1

@@ -6,6 +6,10 @@ from django.db.models import (
     CharField,
     BooleanField,
     CASCADE,
+    SET_NULL,
+    TextChoices,
+    CheckConstraint,
+    Q,
 )
 from apps.exams.models import ExamAttempt
 from apps.questions.models import Question, Alternative
@@ -26,6 +30,10 @@ class CustomUserManager(BaseUserManager):
             raise ValueError("O email é obrigatório")
 
         email = self.normalize_email(email)
+        # Explicit activation by trusted provisioning (including createsuperuser).
+        # Public registration never accepts is_active or approval_status.
+        if extra_fields.get("is_active"):
+            extra_fields.setdefault("approval_status", self.model.ApprovalStatus.APPROVED)
         user = self.model(email=email, **extra_fields)
         user.set_password(password)
         user.save(using=self._db)
@@ -83,11 +91,29 @@ class AbstractUser(AbstractBaseUser, PermissionsMixin):
 
 
 class User(AbstractUser):
+    class ApprovalStatus(TextChoices):
+        PENDING = "pending", "Pending"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+
+    approval_status = CharField(
+        max_length=8, choices=ApprovalStatus.choices, default=ApprovalStatus.PENDING
+    )
+    reviewed_by = ForeignKey(
+        "self", null=True, blank=True, on_delete=SET_NULL, related_name="reviewed_accounts"
+    )
+    reviewed_at = DateTimeField(null=True, blank=True)
     email_verified_at = DateTimeField(null=True, blank=True, editable=False)
     verification_sent_at = DateTimeField(null=True, blank=True, editable=False)
 
     class Meta:
         db_table = "users"
+        constraints = [
+            CheckConstraint(
+                condition=Q(is_active=False) | Q(approval_status="approved"),
+                name="active_user_requires_approval",
+            ),
+        ]
 
     def __str__(self):
         return self.email
