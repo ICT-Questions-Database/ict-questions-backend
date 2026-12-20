@@ -4,6 +4,7 @@ from .views import (
     MySubmissionsViewSet,
     PendingQuestionsViewSet,
     ReviewQuestionsViewSet,
+    QuestionReportViewSet,
     AlternativeViewSet,
     CorrectAnswersSourcesViewSet,
 )
@@ -35,6 +36,8 @@ router.register(
     ReviewQuestionsViewSet,
     basename="review-questions"
 )
+
+router.register("reports", QuestionReportViewSet, basename="question-reports")
 
 # Empty prefix must be registered last so its detail route
 # (^(?P<pk>[^/.]+)/$) doesn't shadow the routes above.

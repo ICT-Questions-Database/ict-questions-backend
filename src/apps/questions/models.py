@@ -146,3 +146,31 @@ class QuestionReview(Model):
     class Meta:
         db_table = "question_reviews"
         ordering = ["pk"]
+
+
+class QuestionReport(Model):
+    class State(TextChoices):
+        PENDING = "pending", "Pendente"
+        RESOLVED = "resolved", "Resolvida"
+        DISMISSED = "dismissed", "Improcedente"
+
+    question = ForeignKey(Question, on_delete=CASCADE, related_name="reports")
+    reported_by = ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, related_name="question_reports",
+    )
+    description = TextField()
+    status = CharField(max_length=12, choices=State.choices, default=State.PENDING)
+    created_at = DateTimeField(auto_now_add=True)
+    reviewed_by = ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, related_name="reviewed_reports",
+    )
+    resolution = TextField(blank=True)
+    reviewed_at = DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            UniqueConstraint(
+                fields=["question", "reported_by"], condition=Q(status="pending"),
+                name="unique_pending_question_report",
+            ),
+        ]
