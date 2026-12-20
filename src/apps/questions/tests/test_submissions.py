@@ -147,7 +147,7 @@ class SubmissionTests(APITestCase):
     def test_completed_submissions_are_read_only(self):
         pk = self.submit().data["id"]
         detail = reverse("my-submissions-detail", args=[pk])
-        for state in (Status.APPROVED, Status.REJECTED):
+        for state in (Status.APPROVED, Status.DUPLICATE):
             Question.objects.filter(pk=pk).update(status=state)
             self.assertEqual(self.client.get(self.mine).data["count"], 1)
             self.assertEqual(self.client.get(detail).data["status"], state)

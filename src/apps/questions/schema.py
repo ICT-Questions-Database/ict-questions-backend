@@ -68,20 +68,20 @@ review_questions_schema = extend_schema_view(
         description="Staff only. List pending questions with author information.",
     ),
     retrieve=extend_schema(
-        summary="Retrieve a specific pending question",
-        description="Retrieve a single pending question to be reviewed",
+        summary="Consultar detalhes administrativos da questão",
+        description="Inclui autor, evidências privadas e histórico de revisão.",
     ),
     update=extend_schema(
-        summary="Update a pending question after review",
-        description="Updates a pending question after it gets reviewed by an admin",
+        summary="Editar uma questão pendente ou aprovada",
+        responses=QuestionSerializer,
     ),
     partial_update=extend_schema(
-        summary="Partially updates a pending question after review",
-        description="Partially updates a pending question after it gets reviewed by an admin",
+        summary="Corrigir campos de uma questão sem alterar a decisão",
+        responses=QuestionSerializer,
     ),
 )
 
-ALTERNATIVE_ACCESS = "Staff or the author of a pending question."
+ALTERNATIVE_ACCESS = "Staff or the author of a pending, rejected or returned question."
 
 
 alternative_schema = extend_schema_view(

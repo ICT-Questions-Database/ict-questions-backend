@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import Prefetch
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -7,7 +8,9 @@ from drf_spectacular.utils import OpenApiParameter, OpenApiTypes, extend_schema
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.viewsets import ModelViewSet
+from rest_framework.exceptions import ValidationError
+from rest_framework.mixins import DestroyModelMixin, UpdateModelMixin
+from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
 from utils.enums import Status
 from utils.pagination import StandardResultsSetPagination
@@ -16,6 +19,10 @@ from .filters import QuestionFilter
 from .submissions import QuestionSubmissionSerializer, SubmissionEditSerializer
 from .models import Alternative, CorrectAnswersSources, Question
 from .permissions import CanEditAlternative
+from .reviews import (
+    Action, DuplicateSerializer, FeedbackSerializer, RejectionSerializer,
+    ReviewDetailSerializer, ReviewHistorySerializer, SubmissionHistorySerializer, transition,
+)
 from .schema import (
     alternative_schema,
     pending_questions_schema,
@@ -43,7 +50,7 @@ class QuestionViewSet(ModelViewSet):
         serializer.save(submitted_by=self.request.user, status=Status.PENDING)
 
 
-class MySubmissionsViewSet(ModelViewSet):
+class SubmissionViewSet(UpdateModelMixin, DestroyModelMixin, ReadOnlyModelViewSet):
     """Submissões do próprio usuário. Somente pendências podem ser editadas ou excluídas."""
 
     queryset = Question.objects.all().order_by("id")
@@ -62,6 +69,10 @@ class MySubmissionsViewSet(ModelViewSet):
         owned = self.queryset.filter(submitted_by=self.request.user)
         if self.action in ("list", "retrieve"):
             return owned.prefetch_related("alternatives")
+        if self.action in ("update", "partial_update"):
+            return owned.filter(status__in=Question.AUTHOR_EDITABLE)
+        if self.action == "history":
+            return owned
         return owned.filter(status=Status.PENDING)
 
     @extend_schema(responses=QuestionSerializer)
@@ -78,22 +89,95 @@ class MySubmissionsViewSet(ModelViewSet):
         pending.delete()
 
 
+class MySubmissionsViewSet(SubmissionViewSet):
+    """O autor pode corrigir pendências, rejeições e pedidos de alteração."""
+
+    http_method_names = [*SubmissionViewSet.http_method_names, "post"]
+
+    @extend_schema(responses=SubmissionHistorySerializer(many=True))
+    @action(detail=True, methods=["get"], pagination_class=None)
+    def history(self, request, pk=None):
+        question = self.get_object()
+        return Response(SubmissionHistorySerializer(question.reviews.all(), many=True).data)
+
+    @extend_schema(request=None, responses=QuestionSerializer)
+    @action(detail=True, methods=["post"])
+    def resubmit(self, request, pk=None):
+        question = transition(pk=pk, actor=request.user, action=Action.RESUBMIT)
+        return Response(QuestionSerializer(question).data)
+
+
 @pending_questions_schema
-class PendingQuestionsViewSet(MySubmissionsViewSet):
+class PendingQuestionsViewSet(SubmissionViewSet):
     def get_queryset(self):
         return super().get_queryset().filter(status=Status.PENDING)
 
 
 @review_questions_schema
-class ReviewQuestionsViewSet(ModelViewSet):
-    queryset = Question.objects.all().order_by("id")
+class ReviewQuestionsViewSet(UpdateModelMixin, ReadOnlyModelViewSet):
+    queryset = Question.objects.order_by("updated_at", "pk")
     serializer_class = ReviewQuestionSerializer
     permission_classes = [IsAdminUser]
     pagination_class = StandardResultsSetPagination
-    http_method_names = ["get", "put", "patch"]
+    http_method_names = ["get", "put", "patch", "post"]
+
+    def get_serializer_class(self):
+        if self.action in ("update", "partial_update"):
+            return SubmissionEditSerializer
+        if self.action == "retrieve":
+            return ReviewDetailSerializer
+        return super().get_serializer_class()
 
     def get_queryset(self):
-        return self.queryset.filter(status=Status.PENDING)
+        if self.action == "list":
+            return self.queryset.filter(status=Status.PENDING).prefetch_related("alternatives")
+        if self.action == "retrieve":
+            return self.queryset.select_related("submitted_by").prefetch_related(
+                "reviews",
+                Prefetch("alternatives__sources", queryset=CorrectAnswersSources.objects.defer("image"))
+            )
+        if self.action in ("update", "partial_update"):
+            return self.queryset.filter(status__in=[Status.PENDING, Status.APPROVED])
+        return self.queryset.all()
+
+    def update(self, request, *args, **kwargs):
+        if "status" in request.data:
+            raise ValidationError({"status": "Use a ação de revisão correspondente."})
+        return super().update(request, *args, **kwargs)
+
+    def decide(self, request, pk, decision, serializer_class):
+        serializer = serializer_class(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        question = transition(
+            pk=pk, actor=request.user, action=decision, **serializer.validated_data
+        )
+        return Response(ReviewQuestionSerializer(question).data)
+
+    @extend_schema(request=FeedbackSerializer, responses=ReviewQuestionSerializer)
+    @action(detail=True, methods=["post"])
+    def approve(self, request, pk=None):
+        return self.decide(request, pk, Action.APPROVE, FeedbackSerializer)
+
+    @extend_schema(request=RejectionSerializer, responses=ReviewQuestionSerializer)
+    @action(detail=True, methods=["post"])
+    def reject(self, request, pk=None):
+        return self.decide(request, pk, Action.REJECT, RejectionSerializer)
+
+    @extend_schema(request=FeedbackSerializer, responses=ReviewQuestionSerializer)
+    @action(detail=True, methods=["post"], url_path="request-changes")
+    def request_changes(self, request, pk=None):
+        return self.decide(request, pk, Action.REQUEST_CHANGES, FeedbackSerializer)
+
+    @extend_schema(request=DuplicateSerializer, responses=ReviewQuestionSerializer)
+    @action(detail=True, methods=["post"], url_path="mark-duplicate")
+    def mark_duplicate(self, request, pk=None):
+        return self.decide(request, pk, Action.MARK_DUPLICATE, DuplicateSerializer)
+
+    @extend_schema(responses=ReviewHistorySerializer(many=True))
+    @action(detail=True, methods=["get"], pagination_class=None)
+    def history(self, request, pk=None):
+        question = self.get_object()
+        return Response(ReviewHistorySerializer(question.reviews.all(), many=True).data)
 
 
 @alternative_schema
@@ -108,6 +192,7 @@ class AlternativeViewSet(ModelViewSet):
         question = get_object_or_404(Question.objects.select_for_update(), pk=instance.question_id)
         instance.question = question
         self.check_object_permissions(self.request, instance)
+        question.log_staff_edit(self.request.user, [f"deleted_alternative:{instance.pk}"])
         instance.delete()
         check_format(question)
 
@@ -120,16 +205,17 @@ class AlternativeViewSet(ModelViewSet):
     def explanation(self, request, pk=None):
         serializer = ExplanationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        item = get_object_or_404(Alternative.objects.select_for_update(), pk=pk)
+        item = get_object_or_404(Alternative.objects.select_related("question").select_for_update(), pk=pk)
         item.explanation = serializer.validated_data["explanation"]
         item.explanation_by = request.user if item.explanation else None
         item.explanation_at = timezone.now() if item.explanation else None
         item.save(update_fields=["explanation", "explanation_by", "explanation_at"])
+        item.question.log_staff_edit(request.user, [f"explanation:{item.pk}"])
         return Response(serializer.data)
 
 
 class CorrectAnswersSourcesViewSet(ModelViewSet):
-    """Evidências privadas. Estudantes acessam seus envios em questões próprias pendentes."""
+    """Evidências privadas. Estudantes acessam seus envios nas questões próprias que podem editar."""
 
     serializer_class = EvidenceSerializer
     http_method_names = ["get", "post", "put", "delete", "patch"]
@@ -152,7 +238,7 @@ class CorrectAnswersSourcesViewSet(ModelViewSet):
             sources = sources.filter(
                 submitted_by=user,
                 alternative__question__submitted_by=user,
-                alternative__question__status=Status.PENDING,
+                alternative__question__status__in=Question.AUTHOR_EDITABLE,
             )
         if self.action in {"update", "partial_update", "destroy", "review"}:
             return sources.select_for_update()
@@ -161,6 +247,19 @@ class CorrectAnswersSourcesViewSet(ModelViewSet):
     @extend_schema(parameters=[OpenApiParameter("question_id", int, required=True)])
     def list(self, request, *args, **kwargs):
         return super().list(request, *args, **kwargs)
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        evidence = serializer.save()
+        evidence.alternative.question.log_staff_edit(self.request.user, [f"source_created:{evidence.pk}"])
+
+    def perform_update(self, serializer):
+        evidence = serializer.save()
+        evidence.alternative.question.log_staff_edit(self.request.user, [f"source_updated:{evidence.pk}"])
+
+    def perform_destroy(self, instance):
+        instance.alternative.question.log_staff_edit(self.request.user, [f"source_deleted:{instance.pk}"])
+        instance.delete()
 
     @transaction.atomic
     def update(self, request, *args, **kwargs):
@@ -181,6 +280,7 @@ class CorrectAnswersSourcesViewSet(ModelViewSet):
         evidence.reviewed_by = request.user
         evidence.reviewed_at = timezone.now()
         evidence.save(update_fields=["status", "reviewed_by", "reviewed_at"])
+        evidence.alternative.question.log_staff_edit(request.user, [f"source:{evidence.pk}:{evidence.status}"])
         return Response(self.get_serializer(evidence).data)
 
     @extend_schema(
