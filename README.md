@@ -55,3 +55,31 @@ Para decidir sobre um cadastro pendente, envie um objeto JSON vazio. Para revert
 A decisão grava o último responsável e a data. O Celery agenda a notificação após a confirmação da transação. Se o broker estiver indisponível, a decisão permanece salva e a falha de agendamento fica no log da API.
 
 A migração preserva o acesso das contas ativas existentes e não preenche datas de confirmação ou revisão desconhecidas. Contas antigas inativas começam pendentes e só aparecem na fila com e-mail confirmado. O provisionamento interno com `create_user(is_active=True)` é reservado a contas de confiança e define aprovação por padrão. O cadastro público não aceita campos administrativos.
+
+## Recuperação de senha
+
+As duas rotas são públicas e aceitam JSON. Não é necessário apresentar um JWT.
+
+1. Envie `{"email":"aluno@example.com"}` a `POST /api/v1/auth/forgot-password/`. A API responde HTTP 202 para qualquer endereço válido. O worker só envia e-mail para conta ativa, aprovada e com senha utilizável, inclusive contas antigas já ativas. A resposta não confirma a entrega.
+2. Copie o código recebido e envie o corpo abaixo a `POST /api/v1/auth/reset-password/`.
+
+```json
+{
+  "email": "aluno@example.com",
+  "token": "<código recebido>",
+  "new_password": "<nova senha>"
+}
+```
+
+O HTTP 200 indica que a senha mudou. Faça login novamente. A operação invalida os tokens JWT de acesso e renovação daquela conta. Tokens anteriores à migração pertencem à versão zero e continuam válidos até expirar ou até a primeira redefinição da conta.
+
+A nova senha passa pelos validadores de senha do Django. Uma senha recusada retorna HTTP 400 e preserva o código. Códigos inválidos, substituídos, usados ou expirados também retornam HTTP 400. A recuperação não ativa contas nem altera a aprovação administrativa.
+
+| Configuração | Padrão em segundos | Uso |
+|---|---:|---|
+| `PASSWORD_RESET_TIMEOUT` | 3600 | Validade do código de uso único |
+| `PASSWORD_RESET_COOLDOWN_SECONDS` | 60 | Intervalo entre envios para a mesma conta |
+
+Um novo envio substitui o código anterior. As duas rotas compartilham um limite de 20 requisições por minuto por IP (HTTP 429). O cache padrão do Django é local ao processo. Para compartilhar o limite entre réplicas, configure um cache comum.
+
+Aplique a migração `users.0004_password_recovery` e atualize todas as instâncias da API e do worker. O worker precisa do mesmo banco, chave de assinatura e configuração de prazo da API. Se a publicação na fila falhar, a API registra o erro e será necessário pedir outro envio após a recuperação do broker.

@@ -1,3 +1,4 @@
+from drf_spectacular.contrib.rest_framework_simplejwt import SimpleJWTScheme
 from rest_framework.serializers import Serializer, CharField
 from drf_spectacular.utils import (
     OpenApiResponse,
@@ -71,5 +72,33 @@ resend_schema = extend_schema_view(
         summary="Solicita outro código de confirmação",
         description="Retorna a mesma mensagem para qualquer endereço válido.",
         responses={202: MessageResponseSerializer},
+    )
+)
+
+
+class SessionJWTScheme(SimpleJWTScheme):
+    target_class = "apps.authentication.session_tokens.SessionJWTAuthentication"
+
+
+forgot_password_schema = extend_schema_view(
+    post=extend_schema(
+        summary="Solicita um código de recuperação de senha",
+        description="Retorna a mesma mensagem para qualquer endereço válido.",
+        responses={
+            202: MessageResponseSerializer,
+            429: OpenApiResponse(description="Limite de solicitações atingido."),
+        },
+    )
+)
+
+
+reset_password_schema = extend_schema_view(
+    post=extend_schema(
+        summary="Redefine a senha e encerra as sessões da conta",
+        responses={
+            200: MessageResponseSerializer,
+            400: OpenApiResponse(description="Dados inválidos, código expirado ou senha fraca."),
+            429: OpenApiResponse(description="Limite de solicitações atingido."),
+        },
     )
 )

@@ -5,6 +5,7 @@ from django.db.models import (
     EmailField,
     CharField,
     BooleanField,
+    PositiveIntegerField,
     CASCADE,
     SET_NULL,
     TextChoices,
@@ -105,6 +106,8 @@ class User(AbstractUser):
     reviewed_at = DateTimeField(null=True, blank=True)
     email_verified_at = DateTimeField(null=True, blank=True, editable=False)
     verification_sent_at = DateTimeField(null=True, blank=True, editable=False)
+    password_reset_sent_at = DateTimeField(null=True, blank=True, editable=False)
+    session_version = PositiveIntegerField(default=0, editable=False)
 
     class Meta:
         db_table = "users"
