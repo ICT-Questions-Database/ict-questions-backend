@@ -4,6 +4,7 @@ from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 
 from utils.pagination import StandardResultsSetPagination
+
 from .models import User
 from .serializers import (
     ApprovalRequestSerializer,
@@ -21,11 +22,11 @@ class UserViewSet(GenericAPIView):
         if self.request.method == "PATCH":
             return UserPatchSerializer
         return UserRetrieveSerializer
-    
+
     def get(self, request):
         serializer = self.get_serializer(request.user)
         return Response(serializer.data)
-    
+
     def patch(self, request):
         serializer = self.get_serializer(
             request.user,
@@ -74,7 +75,9 @@ class ApproveUserView(GenericAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = review_account(
-            user_id=pk, reviewer=request.user, approve=True,
+            user_id=pk,
+            reviewer=request.user,
+            approve=True,
             expected_status=serializer.validated_data["expected_status"],
         )
         return Response(UserReviewSerializer(user).data)
@@ -87,7 +90,9 @@ class RejectUserView(GenericAPIView):
     @extend_schema(summary="Rejeitar cadastro pendente", request=None, responses=REVIEW_RESPONSES)
     def post(self, request, pk):
         user = review_account(
-            user_id=pk, reviewer=request.user, approve=False,
+            user_id=pk,
+            reviewer=request.user,
+            approve=False,
             expected_status=User.ApprovalStatus.PENDING,
         )
         return Response(UserReviewSerializer(user).data)

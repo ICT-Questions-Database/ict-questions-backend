@@ -1,4 +1,5 @@
 from rest_framework.serializers import ChoiceField, ModelSerializer, Serializer
+
 from .models import User, UserAnswers
 
 
@@ -46,8 +47,15 @@ class UserReviewSerializer(ModelSerializer):
     class Meta:
         model = User
         fields = [
-            "id", "name", "email", "created_at", "email_verified_at",
-            "approval_status", "is_active", "reviewed_at", "reviewed_by",
+            "id",
+            "name",
+            "email",
+            "created_at",
+            "email_verified_at",
+            "approval_status",
+            "is_active",
+            "reviewed_at",
+            "reviewed_by",
         ]
         read_only_fields = fields
 

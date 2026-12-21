@@ -35,7 +35,8 @@ class SubmissionPayloadField(serializers.JSONField):
 class MultipartSubmissionSerializer(serializers.Serializer):
     payload = SubmissionPayloadField(help_text="Objeto da submissão serializado em JSON.")
     images = serializers.ListField(
-        child=SubmissionFileField(), required=False,
+        child=SubmissionFileField(),
+        required=False,
         help_text="Arquivos em ordem de referência, a partir do índice zero.",
     )
 
@@ -53,7 +54,9 @@ class MultipartSubmissionSerializer(serializers.Serializer):
                     continue
                 index = source["image"]
                 if type(index) is not int or index not in files:
-                    raise serializers.ValidationError({"images": "Índice de imagem inválido ou repetido."})
+                    raise serializers.ValidationError(
+                        {"images": "Índice de imagem inválido ou repetido."}
+                    )
                 source["image"] = files.pop(index)
         if files:
             raise serializers.ValidationError({"images": "Há imagens sem alternativa vinculada."})
@@ -67,12 +70,16 @@ class QuestionSubmissionSerializer(QuestionSerializer):
         if hasattr(data, "getlist"):
             if "payload" in data:
                 if set(data) - {"payload", "images"} or len(data.getlist("payload")) != 1:
-                    raise serializers.ValidationError({"payload": "Envie apenas um payload e o campo images."})
+                    raise serializers.ValidationError(
+                        {"payload": "Envie apenas um payload e o campo images."}
+                    )
                 envelope = MultipartSubmissionSerializer(data=data)
                 envelope.is_valid(raise_exception=True)
                 data = envelope.validated_data["payload"]
             elif self.context["request"].FILES or "alternatives" in data:
-                raise serializers.ValidationError({"payload": "Use o campo payload para o envio integrado."})
+                raise serializers.ValidationError(
+                    {"payload": "Use o campo payload para o envio integrado."}
+                )
         return super().to_internal_value(data)
 
     def validate(self, attrs):
@@ -97,12 +104,17 @@ class QuestionSubmissionSerializer(QuestionSerializer):
         question = Question.objects.create(**validated_data)
         for position, option in enumerate(options, start=1):
             item = Alternative.objects.create(
-                question=question, position=position, text=option["text"], is_correct=option["is_correct"]
+                question=question,
+                position=position,
+                text=option["text"],
+                is_correct=option["is_correct"],
             )
             for source in option.get("sources", []):
                 CorrectAnswersSources.objects.create(
-                    alternative=item, submitted_by=question.submitted_by,
-                    created_at=timezone.now(), **source,
+                    alternative=item,
+                    submitted_by=question.submitted_by,
+                    created_at=timezone.now(),
+                    **source,
                 )
         return question
 
@@ -117,12 +129,16 @@ class OptionEditSerializer(serializers.Serializer):
 
     def to_internal_value(self, data):
         if isinstance(data, dict) and "sources" in data:
-            raise serializers.ValidationError({"sources": "Edite as fontes na rota correct-answers-source/."})
+            raise serializers.ValidationError(
+                {"sources": "Edite as fontes na rota correct-answers-source/."}
+            )
         return super().to_internal_value(data)
 
     def validate(self, attrs):
         if "id" not in attrs or not ({"text", "is_correct"} & attrs.keys()):
-            raise serializers.ValidationError("Informe o id e o texto ou a marcação da alternativa.")
+            raise serializers.ValidationError(
+                "Informe o id e o texto ou a marcação da alternativa."
+            )
         return attrs
 
 
@@ -156,6 +172,7 @@ class SubmissionEditSerializer(QuestionSerializer):
     def to_representation(self, instance):
         return QuestionSerializer(instance, context=self.context).data
 
+
 class NewOptionSerializer(serializers.Serializer):
     text = serializers.CharField()
     is_correct = serializers.BooleanField()
@@ -170,8 +187,14 @@ class NewOptionSerializer(serializers.Serializer):
 class ReviewEditSerializer(SubmissionEditSerializer):
     add_alternatives = NewOptionSerializer(many=True, required=False, max_length=4, write_only=True)
     remove_alternative_ids = serializers.ListField(
-        child=serializers.IntegerField(min_value=1), required=False, max_length=4, write_only=True,
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        max_length=4,
+        write_only=True,
     )
 
     class Meta(SubmissionEditSerializer.Meta):
-        fields = SubmissionEditSerializer.Meta.fields + ["add_alternatives", "remove_alternative_ids"]
+        fields = SubmissionEditSerializer.Meta.fields + [
+            "add_alternatives",
+            "remove_alternative_ids",
+        ]

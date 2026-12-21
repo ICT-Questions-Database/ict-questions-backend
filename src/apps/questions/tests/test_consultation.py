@@ -16,17 +16,31 @@ class ConsultationTests(APITestCase):
         self.question = self.create_question()
         self.detail = reverse("questions-detail", args=[self.question.pk])
         self.first = self.question.alternatives.create(
-            position=1, text="Linux kernel", is_correct=True, explanation="Published", explanation_at=timezone.now(),
+            position=1,
+            text="Linux kernel",
+            is_correct=True,
+            explanation="Published",
+            explanation_at=timezone.now(),
         )
         self.first.sources.create(source="https://example.org/private")
-        self.question.alternatives.create(position=2, text="Linux shell", is_correct=False, explanation="Draft")
+        self.question.alternatives.create(
+            position=2, text="Linux shell", is_correct=False, explanation="Draft"
+        )
         for position, text in enumerate(["Windows", "Other"], 3):
             self.question.alternatives.create(position=position, text=text, is_correct=False)
 
-    def create_question(self, text="Operating systems", track="computing", level="hcia", status="approved"):
+    def create_question(
+        self, text="Operating systems", track="computing", level="hcia", status="approved"
+    ):
         return Question.objects.create(
-            text=text, status=status, track=track, level=level, question_type="single_answer",
-            has_answer_key=True, submitted_by=self.other, reviewed_by=self.other,
+            text=text,
+            status=status,
+            track=track,
+            level=level,
+            question_type="single_answer",
+            has_answer_key=True,
+            submitted_by=self.other,
+            reviewed_by=self.other,
         )
 
     def test_metadata_requires_login(self):
@@ -34,9 +48,14 @@ class ConsultationTests(APITestCase):
         self.client.force_authenticate(None)
         self.assertEqual(self.client.get(url).status_code, 401)
         self.client.force_authenticate(self.student)
-        self.assertEqual(self.client.get(url).data, {
-            "tracks": Track.values, "levels": Level.values, "question_types": QuestionType.values,
-        })
+        self.assertEqual(
+            self.client.get(url).data,
+            {
+                "tracks": Track.values,
+                "levels": Level.values,
+                "question_types": QuestionType.values,
+            },
+        )
 
     def test_search_and_pagination(self):
         second = self.create_question("Linux services", "cloud", "hcip")
@@ -44,15 +63,20 @@ class ConsultationTests(APITestCase):
         self.create_question("Linux storage", "cloud", "hcie")
         pending = self.create_question("Linux draft", status="pending")
         params = {
-            "search": "LINUX", "track": ["computing", "cloud"], "level": ["hcia", "hcip"],
-            "question_type": ["single_answer", "true_false"], "page_size": 1,
+            "search": "LINUX",
+            "track": ["computing", "cloud"],
+            "level": ["hcia", "hcip"],
+            "question_type": ["single_answer", "true_false"],
+            "page_size": 1,
         }
         for page, expected in enumerate([self.question, second], 1):
             result = self.client.get(self.url, dict(params, page=page)).data
             self.assertEqual(result["count"], 2)
             self.assertEqual(result["results"][0]["id"], expected.pk)
         self.assertEqual(self.client.get(self.url, {"track": "invalid"}).status_code, 400)
-        self.assertEqual(self.client.get(reverse("questions-detail", args=[pending.pk])).status_code, 404)
+        self.assertEqual(
+            self.client.get(reverse("questions-detail", args=[pending.pk])).status_code, 404
+        )
         self.assertEqual(self.client.get(self.url, {"search": "Published"}).data["count"], 0)
 
     def test_published_content_only_and_unknown_answer(self):
@@ -74,9 +98,14 @@ class ConsultationTests(APITestCase):
         self.assertTrue(all(item["is_correct"] is None for item in detail["alternatives"]))
 
     def test_active_exam_is_scoped_to_owner(self):
-        response = self.client.post(reverse("examattempt-start-exam"), {
-            "track": "network", "level": "hcia", "user": self.other.pk,
-        })
+        response = self.client.post(
+            reverse("examattempt-start-exam"),
+            {
+                "track": "network",
+                "level": "hcia",
+                "user": self.other.pk,
+            },
+        )
         self.assertEqual(response.data["user"], self.student.pk)
         finish = reverse("examattempt-finish-exam", args=[response.data["id"]])
         for url in (self.url, self.detail):

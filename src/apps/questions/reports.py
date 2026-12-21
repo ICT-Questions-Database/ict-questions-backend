@@ -16,14 +16,24 @@ class ReportSerializer(serializers.ModelSerializer):
     class Meta:
         model = QuestionReport
         fields = (
-            "id", "question", "reported_by", "description", "status", "created_at",
-            "reviewed_by", "resolution", "reviewed_at",
+            "id",
+            "question",
+            "reported_by",
+            "description",
+            "status",
+            "created_at",
+            "reviewed_by",
+            "resolution",
+            "reviewed_at",
         )
         read_only_fields = fields
 
 
 class ResolutionSerializer(serializers.Serializer):
-    status = serializers.ChoiceField(choices=[
-        ReportState.RESOLVED, ReportState.DISMISSED,
-    ])
+    status = serializers.ChoiceField(
+        choices=[
+            ReportState.RESOLVED,
+            ReportState.DISMISSED,
+        ]
+    )
     resolution = serializers.CharField()

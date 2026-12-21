@@ -19,12 +19,16 @@ def notify_account_review(user_id, decision):
         User.ApprovalStatus.REJECTED: "Seu cadastro no ICT Questions foi rejeitado pela administração.",
     }
     # An administrator may have reversed a rejection before the worker runs.
-    email = User.objects.filter(
-        pk=user_id,
-        approval_status=decision,
-        is_active=decision == User.ApprovalStatus.APPROVED,
-        reviewed_at__isnull=False,
-    ).values_list("email", flat=True).first()
+    email = (
+        User.objects.filter(
+            pk=user_id,
+            approval_status=decision,
+            is_active=decision == User.ApprovalStatus.APPROVED,
+            reviewed_at__isnull=False,
+        )
+        .values_list("email", flat=True)
+        .first()
+    )
     if not email or decision not in messages:
         return
     if not send_mail(

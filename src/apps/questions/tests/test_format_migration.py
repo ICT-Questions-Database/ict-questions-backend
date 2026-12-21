@@ -25,8 +25,13 @@ class QuestionFormatMigrationTests(TransactionTestCase):
 
         def seed(texts, correct, multiple=False, known=True, status="approved"):
             row = OldQuestion.objects.create(
-                text="Example", track="Computing", level="HCIA", status=status,
-                has_answer=known, has_multiple_answers=multiple, weight=2,
+                text="Example",
+                track="Computing",
+                level="HCIA",
+                status=status,
+                has_answer=known,
+                has_multiple_answers=multiple,
+                weight=2,
             )
             for i, text in enumerate(texts):
                 OldAlternative.objects.create(question=row, text=text, is_correct=i < correct)
@@ -77,14 +82,21 @@ class QuestionFormatMigrationTests(TransactionTestCase):
         self.addCleanup(self.restore_schema)
         apps = self.migrate(self.after)
         question = apps.get_model("questions", "Question").objects.create(
-            text="Question", track="cloud", level="hcia", question_type="single_answer",
-            has_answer_key=True, status="approved",
+            text="Question",
+            track="cloud",
+            level="hcia",
+            question_type="single_answer",
+            has_answer_key=True,
+            status="approved",
         )
         option = apps.get_model("questions", "Alternative").objects.create(
-            question=question, text="A", is_correct=True,
+            question=question,
+            text="A",
+            is_correct=True,
         )
         old = apps.get_model("questions", "CorrectAnswersSources").objects.create(
-            alternative=option, source="https://example.com/original",
+            alternative=option,
+            source="https://example.com/original",
         )
         apps = self.migrate(("questions", "0007_alternative_evidence"))
         source = apps.get_model("questions", "CorrectAnswersSources").objects.get(pk=old.pk)
@@ -99,8 +111,13 @@ class QuestionFormatMigrationTests(TransactionTestCase):
         self.addCleanup(self.restore_schema)
         apps = self.migrate(("questions", "0007_alternative_evidence"))
         old = apps.get_model("questions", "Question").objects.create(
-            text="Question", track="network", level="hcia", question_type="single_answer",
-            has_answer_key=False, status="rejected", feedback="Old feedback",
+            text="Question",
+            track="network",
+            level="hcia",
+            question_type="single_answer",
+            has_answer_key=False,
+            status="rejected",
+            feedback="Old feedback",
         )
         apps = self.migrate(("questions", "0008_question_review"))
         review = apps.get_model("questions", "QuestionReview").objects.get(question_id=old.pk)

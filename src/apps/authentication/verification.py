@@ -7,7 +7,6 @@ from django.utils import timezone
 
 from apps.users.models import User
 
-
 TOKEN_SALT = "authentication.verify-email"
 
 
@@ -37,11 +36,14 @@ def confirm_email(token):
         return False
 
     # Consume the latest token exactly once, even for simultaneous requests.
-    return User.objects.filter(
-        pk=user_id,
-        email=email,
-        verification_sent_at=sent_at,
-        email_verified_at__isnull=True,
-        is_active=False,
-        approval_status=User.ApprovalStatus.PENDING,
-    ).update(email_verified_at=timezone.now()) == 1
+    return (
+        User.objects.filter(
+            pk=user_id,
+            email=email,
+            verification_sent_at=sent_at,
+            email_verified_at__isnull=True,
+            is_active=False,
+            approval_status=User.ApprovalStatus.PENDING,
+        ).update(email_verified_at=timezone.now())
+        == 1
+    )

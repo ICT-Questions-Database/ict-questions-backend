@@ -1,4 +1,4 @@
-from drf_spectacular.utils import extend_schema_view, extend_schema
+from drf_spectacular.utils import extend_schema, extend_schema_view
 
 exam_attempt_schema = extend_schema_view(
     list=extend_schema(
@@ -30,6 +30,6 @@ exam_question_schema = extend_schema_view(
     ),
     create=extend_schema(
         summary="Link a question to your exam attempt",
-        description="Staff only. The attempt must belong to the authenticated user."
-    )
+        description="Staff only. The attempt must belong to the authenticated user.",
+    ),
 )

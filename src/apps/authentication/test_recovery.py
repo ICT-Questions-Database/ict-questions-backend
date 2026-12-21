@@ -11,6 +11,7 @@ from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.users.models import User
+
 from .tasks import send_password_reset
 
 
@@ -35,11 +36,14 @@ class PasswordRecoveryTests(APITestCase):
         return mail.outbox[-1].body.splitlines()[2]
 
     def reset(self, token, password=None, email=None):
-        return self.client.post(self.reset_url, {
-            "email": email or self.user.email,
-            "token": token,
-            "new_password": password or self.password,
-        })
+        return self.client.post(
+            self.reset_url,
+            {
+                "email": email or self.user.email,
+                "token": token,
+                "new_password": password or self.password,
+            },
+        )
 
     def login(self, password):
         return self.client.post(reverse("login"), {"email": self.user.email, "password": password})
@@ -57,8 +61,12 @@ class PasswordRecoveryTests(APITestCase):
 
     def test_ineligible_accounts_receive_nothing(self):
         User.objects.create_user(email="pending@example.com", password="Password123")
-        User.objects.create_user(email="disabled@example.com", approval_status="approved", password="Password123")
-        User.objects.create_user(email="rejected@example.com", approval_status="rejected", password="Password123")
+        User.objects.create_user(
+            email="disabled@example.com", approval_status="approved", password="Password123"
+        )
+        User.objects.create_user(
+            email="rejected@example.com", approval_status="rejected", password="Password123"
+        )
         User.objects.create_user(email="unusable@example.com", is_active=True)
         for email in ("unknown", "pending", "disabled", "rejected", "unusable"):
             send_password_reset.run(f"{email}@example.com")
@@ -78,7 +86,9 @@ class PasswordRecoveryTests(APITestCase):
             self.assertEqual(self.client.get(profile).status_code, 401)
         self.client.credentials()
         for refresh in (tokens["refresh"], str(legacy)):
-            self.assertEqual(self.client.post(reverse("token-refresh"), {"refresh": refresh}).status_code, 401)
+            self.assertEqual(
+                self.client.post(reverse("token-refresh"), {"refresh": refresh}).status_code, 401
+            )
         self.assertEqual(self.login("Old!Secret32").status_code, 401)
         new = self.login(self.password).data["tokens"]
         renewed = self.client.post(reverse("token-refresh"), {"refresh": new["refresh"]})
@@ -87,7 +97,9 @@ class PasswordRecoveryTests(APITestCase):
         self.assertEqual(self.client.get(profile).status_code, 200)
 
     def test_invalid_expired_and_wrong_account(self):
-        other = User.objects.create_user(email="other@example.com", is_active=True, password="Old!Secret32")
+        other = User.objects.create_user(
+            email="other@example.com", is_active=True, password="Old!Secret32"
+        )
         other_session = RefreshToken.for_user(other)
         token = self.send()
         self.assertEqual(self.reset("invalid").status_code, 400)

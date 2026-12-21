@@ -7,6 +7,8 @@ from rest_framework.throttling import AnonRateThrottle
 
 from apps.users.serializers import UserSerializer
 from utils.errors import GenericError
+
+from .recovery import reset_password
 from .schemas import (
     forgot_password_schema,
     login_schema,
@@ -16,7 +18,6 @@ from .schemas import (
     reset_password_schema,
     verify_email_schema,
 )
-
 from .serializers import (
     ForgotPasswordSerializer,
     ResendVerificationSerializer,
@@ -26,7 +27,6 @@ from .serializers import (
     UserRegistrationSerializer,
     VerifyEmailSerializer,
 )
-from .recovery import reset_password
 from .session_tokens import SessionRefreshToken
 from .tasks import schedule_password_reset, schedule_verification
 from .verification import confirm_email, eligible_recipients
@@ -52,11 +52,11 @@ class RegisterView(CreateAPIView):
             },
             status=201,
         )
-    
+
     def perform_create(self, serializer):
         user = serializer.save()
         schedule_verification(user.pk)
-    
+
 
 @login_schema
 class LoginView(GenericAPIView):
@@ -68,7 +68,7 @@ class LoginView(GenericAPIView):
         serializer.is_valid(raise_exception=True)
 
         user = serializer.validated_data["user"]
-        
+
         refresh = SessionRefreshToken.for_user(user)
 
         return Response(
@@ -82,7 +82,7 @@ class LoginView(GenericAPIView):
             },
             status=200,
         )
-    
+
 
 @logout_schema
 class LogoutView(GenericAPIView):
@@ -98,7 +98,7 @@ class LogoutView(GenericAPIView):
             {
                 "message": _("Logout realizado com sucesso."),
             },
-            status=200
+            status=200,
         )
 
 

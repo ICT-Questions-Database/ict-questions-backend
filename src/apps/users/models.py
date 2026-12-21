@@ -1,25 +1,26 @@
-from django.db.models import (
-    Model,
-    ForeignKey,
-    DateTimeField,
-    EmailField,
-    CharField,
-    BooleanField,
-    PositiveIntegerField,
-    CASCADE,
-    SET_NULL,
-    TextChoices,
-    CheckConstraint,
-    Q,
-)
-from apps.exams.models import ExamAttempt
-from apps.questions.models import Question, Alternative
 from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.contrib.auth.validators import UnicodeUsernameValidator
-from django.utils.translation import gettext_lazy as _
+from django.db.models import (
+    CASCADE,
+    SET_NULL,
+    BooleanField,
+    CharField,
+    CheckConstraint,
+    DateTimeField,
+    EmailField,
+    ForeignKey,
+    Model,
+    PositiveIntegerField,
+    Q,
+    TextChoices,
+)
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
+
+from apps.exams.models import ExamAttempt
+from apps.questions.models import Alternative, Question
 
 
 class CustomUserManager(BaseUserManager):

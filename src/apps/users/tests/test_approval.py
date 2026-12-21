@@ -53,10 +53,17 @@ class AccountApprovalTests(APITestCase):
     def test_registration_to_login(self):
         self.client.force_authenticate(user=None)
         credentials = {"email": "new@example.com", "password": "Coral!Meadow83"}
-        response = self.client.post(reverse("register"), {
-            **credentials, "name": "New", "is_active": True, "approval_status": "approved",
-            "is_staff": True, "email_verified_at": timezone.now().isoformat(),
-        })
+        response = self.client.post(
+            reverse("register"),
+            {
+                **credentials,
+                "name": "New",
+                "is_active": True,
+                "approval_status": "approved",
+                "is_staff": True,
+                "email_verified_at": timezone.now().isoformat(),
+            },
+        )
         self.assertEqual(response.status_code, 201)
         user = User.objects.get(email=credentials["email"])
         self.assertFalse(user.is_active)
@@ -64,7 +71,9 @@ class AccountApprovalTests(APITestCase):
         self.assertIsNone(user.email_verified_at)
         send_verification_email.run(user.pk)
         token = mail.outbox[0].body.splitlines()[2]
-        self.assertEqual(self.client.post(reverse("verify-email"), {"token": token}).status_code, 200)
+        self.assertEqual(
+            self.client.post(reverse("verify-email"), {"token": token}).status_code, 200
+        )
         self.assertEqual(self.client.post(reverse("login"), credentials).status_code, 403)
         self.client.force_authenticate(user=self.admin)
         response = self.client.post(reverse("user-approve", args=[user.pk]))
@@ -110,7 +119,9 @@ class AccountApprovalTests(APITestCase):
         User.objects.filter(pk=self.pending.pk).update(is_active=False)
         self.assertEqual(self.client.post(self.approve).status_code, 409)
         self.assertEqual(self.client.post(self.reject).status_code, 409)
-        self.assertEqual(self.client.post(self.approve, {"expected_status": "approved"}).status_code, 400)
+        self.assertEqual(
+            self.client.post(self.approve, {"expected_status": "approved"}).status_code, 400
+        )
         self.pending.refresh_from_db()
         self.assertFalse(self.pending.is_active)
 

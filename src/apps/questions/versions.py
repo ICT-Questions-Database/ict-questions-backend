@@ -3,6 +3,7 @@ from collections import defaultdict
 from django.db import transaction
 
 from utils.enums import Status
+
 from .models import Question, QuestionVersion
 
 
@@ -28,7 +29,9 @@ def published_content(question, items):
 
 def build_version(question, items, number):
     return QuestionVersion(
-        question=question, version=number, content=published_content(question, items),
+        question=question,
+        version=number,
+        content=published_content(question, items),
         is_eligible_for_study=question.is_eligible_for_study(items),
     )
 
@@ -38,8 +41,14 @@ def publish_locked(question):
     if question.status != Status.APPROVED:
         return
     latest = question.current_version
-    version = build_version(question, list(question.alternatives.all()), latest.version + 1 if latest else 1)
-    if latest and latest.content == version.content and latest.is_eligible_for_study == version.is_eligible_for_study:
+    version = build_version(
+        question, list(question.alternatives.all()), latest.version + 1 if latest else 1
+    )
+    if (
+        latest
+        and latest.content == version.content
+        and latest.is_eligible_for_study == version.is_eligible_for_study
+    ):
         return
     version.save()
     question.current_version = version
@@ -52,10 +61,13 @@ def publish_initial_versions(questions, items):
     grouped = defaultdict(list)
     for item in items:
         grouped[item.question_id].append(item)
-    versions = QuestionVersion.objects.bulk_create([
-        build_version(q, sorted(grouped[q.pk], key=lambda item: item.position), 1)
-        for q in questions
-    ], batch_size=250)
+    versions = QuestionVersion.objects.bulk_create(
+        [
+            build_version(q, sorted(grouped[q.pk], key=lambda item: item.position), 1)
+            for q in questions
+        ],
+        batch_size=250,
+    )
     for question, version in zip(questions, versions, strict=True):
         question.current_version = version
     Question.objects.bulk_update(questions, ["current_version"], batch_size=250)

@@ -8,10 +8,9 @@ from django.db import transaction
 from django.utils.dateparse import parse_datetime
 
 from apps.questions.models import Alternative, CorrectAnswersSources, Question, QuestionReview
-from apps.questions.versions import publish_initial_versions
 from apps.questions.validation import validate_alternatives
+from apps.questions.versions import publish_initial_versions
 from utils.enums import Level, QuestionType, Status, Track
-
 
 FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "computing_questions.json"
 
@@ -53,7 +52,9 @@ def prepare(rows, existing):
         for position, (item_id, item) in enumerate(options[pk], 1):
             if type(item["is_correct"]) is not bool:
                 raise CommandError(f"Marcação inválida na alternativa {item_id}")
-            option = Alternative(text=item["text"].strip(), position=position, is_correct=item["is_correct"])
+            option = Alternative(
+                text=item["text"].strip(), position=position, is_correct=item["is_correct"]
+            )
             items.append(option)
             for source_id, value in evidence[item_id]:
                 source = CorrectAnswersSources(alternative=option, source=value.strip())
@@ -62,7 +63,9 @@ def prepare(rows, existing):
                         raise ValidationError("Fonte vazia.")
                     source._meta.get_field("source").clean(source.source, source)
                 except ValidationError:
-                    invalid_sources.append({"question": pk, "alternative": item_id, "source": source_id})
+                    invalid_sources.append(
+                        {"question": pk, "alternative": item_id, "source": source_id}
+                    )
                 else:
                     urls.append(source)
 
@@ -82,18 +85,25 @@ def prepare(rows, existing):
         elif not declared and not marked:
             unknown.append(pk)
         question = Question(
-            import_key=f"computing:{pk}", status=Status.APPROVED,
-            text=text, track=fields["track"].strip().lower(),
-            level=fields["level"].strip().lower(), weight=fields["weight"],
-            question_type=kind, has_answer_key=declared and marked,
+            import_key=f"computing:{pk}",
+            status=Status.APPROVED,
+            text=text,
+            track=fields["track"].strip().lower(),
+            level=fields["level"].strip().lower(),
+            weight=fields["weight"],
+            question_type=kind,
+            has_answer_key=declared and marked,
         )
         try:
             if float(question.weight) <= 0:
                 raise ValidationError("Peso inválido.")
             if question.track != Track.COMPUTING or question.level not in Level.values:
                 raise ValidationError("Track ou nível inválido.")
-            question.full_clean(exclude=["submitted_by", "reviewed_by"], validate_unique=False,
-                                validate_constraints=False)
+            question.full_clean(
+                exclude=["submitted_by", "reviewed_by"],
+                validate_unique=False,
+                validate_constraints=False,
+            )
             validate_alternatives(kind, question.has_answer_key, items)
         except ValidationError as error:
             rejected[pk] = error.messages
@@ -112,10 +122,15 @@ def prepare(rows, existing):
         sources.extend(urls)
 
     report = {
-        "total": len(questions), "already_imported": sum(f"computing:{pk}" in existing for pk in questions),
-        "new_questions": len(accepted), "new_alternatives": len(alternatives),
-        "new_sources": len(sources), "types": Counter(q.question_type for q in accepted),
-        "rejected": rejected, "missing_markings": missing, "without_key": unknown,
+        "total": len(questions),
+        "already_imported": sum(f"computing:{pk}" in existing for pk in questions),
+        "new_questions": len(accepted),
+        "new_alternatives": len(alternatives),
+        "new_sources": len(sources),
+        "types": Counter(q.question_type for q in accepted),
+        "rejected": rejected,
+        "missing_markings": missing,
+        "without_key": unknown,
         "repeated_text": [ids for ids in duplicates.values() if len(ids) > 1],
         "invalid_sources": invalid_sources,
         "repeated_source_ids": {pk: count for pk, count in source_ids.items() if count > 1},
@@ -130,8 +145,11 @@ class Command(BaseCommand):
         parser.add_argument("--dry-run", action="store_true", help="Validar sem escrever no banco.")
 
     def handle(self, *args, **options):
-        existing = set(Question.objects.filter(import_key__startswith="computing:")
-                       .values_list("import_key", flat=True))
+        existing = set(
+            Question.objects.filter(import_key__startswith="computing:").values_list(
+                "import_key", flat=True
+            )
+        )
         try:
             rows = json.loads(FIXTURE.read_text(encoding="utf-8"))
             report, questions, items, sources, dates = prepare(rows, existing)
@@ -141,14 +159,22 @@ class Command(BaseCommand):
             with transaction.atomic():
                 Question.objects.bulk_create(questions)
                 # auto_now e auto_now_add são preenchidos durante o INSERT.
-                for question, (created, updated) in zip(questions, dates):
+                for question, (created, updated) in zip(questions, dates, strict=True):
                     question.created_at, question.updated_at = created, updated
-                Question.objects.bulk_update(questions, ["created_at", "updated_at"], batch_size=200)
-                QuestionReview.objects.bulk_create([
-                    QuestionReview(question=q, action=QuestionReview.Action.LEGACY,
-                                   new_status=Status.APPROVED, feedback="Carga inicial de Computing")
-                    for q in questions
-                ])
+                Question.objects.bulk_update(
+                    questions, ["created_at", "updated_at"], batch_size=200
+                )
+                QuestionReview.objects.bulk_create(
+                    [
+                        QuestionReview(
+                            question=q,
+                            action=QuestionReview.Action.LEGACY,
+                            new_status=Status.APPROVED,
+                            feedback="Carga inicial de Computing",
+                        )
+                        for q in questions
+                    ]
+                )
                 Alternative.objects.bulk_create(items)
                 publish_initial_versions(questions, items)
                 CorrectAnswersSources.objects.bulk_create(sources)

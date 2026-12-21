@@ -5,6 +5,7 @@ from rest_framework.generics import get_object_or_404
 
 from apps.questions.grading import AnswerKey, Outcome
 from utils.errors import GenericError
+
 from .models import StudyAttempt
 from .queries import published_questions
 
@@ -25,6 +26,9 @@ def record_attempt(*, user, question_id, selected_alternatives, version):
         raise ValidationError({"selected_alternatives": exc.messages}) from exc
 
     return StudyAttempt.objects.create(
-        user=user, question=question, question_version=latest,
-        selected_alternatives=list(selected_alternatives), is_correct=outcome == Outcome.CORRECT,
+        user=user,
+        question=question,
+        question_version=latest,
+        selected_alternatives=list(selected_alternatives),
+        is_correct=outcome == Outcome.CORRECT,
     )

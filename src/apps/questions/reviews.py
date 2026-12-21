@@ -1,17 +1,18 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Q
-from rest_framework.generics import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.generics import get_object_or_404
 
 from utils.enums import Status
 from utils.errors import GenericError
+
 from .evidence import EvidenceSerializer
 from .models import Question, QuestionReview
-from .versions import publish_locked
 from .serializers import AlternativeSerializer, ReviewQuestionSerializer, check_format
+from .versions import publish_locked
 
 
 class FeedbackSerializer(serializers.Serializer):
@@ -34,7 +35,11 @@ class SubmissionHistorySerializer(serializers.ModelSerializer):
 
 class ReviewHistorySerializer(SubmissionHistorySerializer):
     class Meta(SubmissionHistorySerializer.Meta):
-        fields = SubmissionHistorySerializer.Meta.fields + ["actor", "duplicate_of", "changed_fields"]
+        fields = SubmissionHistorySerializer.Meta.fields + [
+            "actor",
+            "duplicate_of",
+            "changed_fields",
+        ]
 
 
 class ReviewOptionSerializer(AlternativeSerializer):
@@ -54,7 +59,9 @@ class ReviewDetailSerializer(ReviewQuestionSerializer):
 
 
 IMPORTED_CORRECTIONS = Q(
-    import_key__isnull=False, submitted_by__isnull=True, status__in=Question.CORRECTABLE,
+    import_key__isnull=False,
+    submitted_by__isnull=True,
+    status__in=Question.CORRECTABLE,
 )
 
 
@@ -64,8 +71,11 @@ def archive_locked(question, actor):
     question.status = Status.ARCHIVED
     question.save(update_fields=["status", "updated_at"])
     question.reviews.create(
-        actor=actor, action=QuestionReview.Action.ARCHIVE, created_at=timezone.now(),
-        previous_status=previous, new_status=Status.ARCHIVED,
+        actor=actor,
+        action=QuestionReview.Action.ARCHIVE,
+        created_at=timezone.now(),
+        previous_status=previous,
+        new_status=Status.ARCHIVED,
     )
 
 
@@ -121,8 +131,13 @@ def transition(*, pk, actor, action, feedback="", duplicate_of=None, imported=Fa
     if action == Action.APPROVE:
         publish_locked(question)
     QuestionReview.objects.create(
-        question=question, actor=actor, action=action, previous_status=previous,
-        new_status=question.status, feedback=feedback,
-        duplicate_of_id=duplicate_of, created_at=now,
+        question=question,
+        actor=actor,
+        action=action,
+        previous_status=previous,
+        new_status=question.status,
+        feedback=feedback,
+        duplicate_of_id=duplicate_of,
+        created_at=now,
     )
     return question

@@ -8,6 +8,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.serializers import ModelSerializer
 
 from utils.enums import QuestionType, Status
+
 from .models import Alternative, Question
 from .validation import validate_alternatives
 from .versions import publish_locked, published_content
@@ -30,8 +31,11 @@ def cleared_explanation():
 
 
 def update_option(item, data):
-    changes = {key: data[key] for key in ("text", "is_correct")
-               if key in data and data[key] != getattr(item, key)}
+    changes = {
+        key: data[key]
+        for key in ("text", "is_correct")
+        if key in data and data[key] != getattr(item, key)
+    }
     if not changes:
         return False
     changes.update(cleared_explanation())
@@ -43,7 +47,9 @@ def update_option(item, data):
 
 def remove_option(item):
     if item.useranswers_set.exists():
-        raise serializers.ValidationError({"alternatives": "Alternativa usada em resposta anterior."})
+        raise serializers.ValidationError(
+            {"alternatives": "Alternativa usada em resposta anterior."}
+        )
     item.delete()
 
 
@@ -57,7 +63,9 @@ class AlternativeSerializer(ModelSerializer):
         ):
             raise PermissionDenied()
         if self.instance and self.instance.question_id != question.pk:
-            raise serializers.ValidationError("Não é possível transferir alternativas entre questões.")
+            raise serializers.ValidationError(
+                "Não é possível transferir alternativas entre questões."
+            )
         return question
 
     @transaction.atomic
@@ -119,9 +127,13 @@ class QuestionSerializer(ModelSerializer):
                 data["has_answer_key"] = data["has_answer"]
             if "has_multiple_answers" in data and "question_type" not in data:
                 try:
-                    multiple = serializers.BooleanField().run_validation(data["has_multiple_answers"])
+                    multiple = serializers.BooleanField().run_validation(
+                        data["has_multiple_answers"]
+                    )
                 except serializers.ValidationError as error:
-                    raise serializers.ValidationError({"has_multiple_answers": error.detail}) from error
+                    raise serializers.ValidationError(
+                        {"has_multiple_answers": error.detail}
+                    ) from error
                 if multiple:
                     data["question_type"] = QuestionType.MULTIPLE_ANSWER
                 elif self.instance and self.instance.question_type == QuestionType.TRUE_FALSE:
@@ -134,10 +146,12 @@ class QuestionSerializer(ModelSerializer):
     def create(self, validated_data):
         question = super().create(validated_data)
         if question.question_type == QuestionType.TRUE_FALSE:
-            Alternative.objects.bulk_create([
-                Alternative(question=question, position=i, text=text, is_correct=False)
-                for i, text in enumerate(("True", "False"), 1)
-            ])
+            Alternative.objects.bulk_create(
+                [
+                    Alternative(question=question, position=i, text=text, is_correct=False)
+                    for i, text in enumerate(("True", "False"), 1)
+                ]
+            )
         return question
 
     @transaction.atomic
@@ -175,7 +189,7 @@ class QuestionSerializer(ModelSerializer):
             "weight",
             "status",
             "reviewed_at",
-            "alternatives"
+            "alternatives",
         ]
         read_only_fields = ["status", "reviewed_at", "alternatives"]
 
@@ -184,7 +198,8 @@ class ReviewQuestionSerializer(QuestionSerializer):
     class Meta(QuestionSerializer.Meta):
         fields = QuestionSerializer.Meta.fields + ["submitted_by", "reviewed_by"]
         read_only_fields = QuestionSerializer.Meta.read_only_fields + [
-            "submitted_by", "reviewed_by"
+            "submitted_by",
+            "reviewed_by",
         ]
 
 
@@ -207,16 +222,27 @@ class ConsultationSerializer(QuestionSerializer):
     def to_representation(self, instance):
         version = instance.current_version
         # Legacy approved records may predate publication.
-        content = version.content if version else published_content(instance, instance.alternatives.all())
-        return super().to_representation({
-            **content, "id": instance.pk, "weight": instance.weight, "status": instance.status,
-            "has_answer_key": instance.has_answer_key,
-            "has_multiple_answers": content["question_type"] == QuestionType.MULTIPLE_ANSWER,
-            "alternatives": [
-                {**item, "question": instance.pk, "is_correct": item["is_correct"] if instance.has_answer_key else None}
-                for item in content["alternatives"]
-            ],
-        })
+        content = (
+            version.content if version else published_content(instance, instance.alternatives.all())
+        )
+        return super().to_representation(
+            {
+                **content,
+                "id": instance.pk,
+                "weight": instance.weight,
+                "status": instance.status,
+                "has_answer_key": instance.has_answer_key,
+                "has_multiple_answers": content["question_type"] == QuestionType.MULTIPLE_ANSWER,
+                "alternatives": [
+                    {
+                        **item,
+                        "question": instance.pk,
+                        "is_correct": item["is_correct"] if instance.has_answer_key else None,
+                    }
+                    for item in content["alternatives"]
+                ],
+            }
+        )
 
 
 class ConsultationMetadataSerializer(serializers.Serializer):
