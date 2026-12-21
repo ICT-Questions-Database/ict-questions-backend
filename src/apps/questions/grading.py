@@ -7,7 +7,7 @@ from enum import StrEnum
 from django.core.exceptions import ValidationError
 
 from utils.enums import QuestionType
-from .models import Question
+from .models import Question, QuestionVersion
 
 
 class Outcome(StrEnum):
@@ -35,6 +35,17 @@ class AnswerKey:
             question_type=question.question_type,
             alternative_ids=frozenset(item.pk for item in items),
             correct_ids=frozenset(item.pk for item in items if item.is_correct),
+        )
+
+    @classmethod
+    def from_version(cls, version: QuestionVersion) -> "AnswerKey":
+        if not version.is_eligible_for_study:
+            raise ValidationError("Versão indisponível para correção.", code="ineligible_question")
+        items = version.content["alternatives"]
+        return cls(
+            question_type=version.content["question_type"],
+            alternative_ids=frozenset(item["id"] for item in items),
+            correct_ids=frozenset(item["id"] for item in items if item["is_correct"]),
         )
 
     def grade(self, selected_alternatives: list[int], *, allow_blank: bool = False) -> Outcome:

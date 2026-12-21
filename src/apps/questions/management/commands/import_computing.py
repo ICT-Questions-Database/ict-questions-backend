@@ -7,8 +7,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils.dateparse import parse_datetime
 
-from apps.questions.models import Alternative, CorrectAnswersSources, Question, QuestionReview, QuestionVersion
-from apps.questions.versions import published_content
+from apps.questions.models import Alternative, CorrectAnswersSources, Question, QuestionReview
+from apps.questions.versions import publish_initial_versions
 from apps.questions.validation import validate_alternatives
 from utils.enums import Level, QuestionType, Status, Track
 
@@ -150,10 +150,7 @@ class Command(BaseCommand):
                     for q in questions
                 ])
                 Alternative.objects.bulk_create(items)
-                loaded = Question.objects.filter(pk__in=[q.pk for q in questions]).prefetch_related("alternatives")
-                QuestionVersion.objects.bulk_create([
-                    QuestionVersion(question=q, version=1, content=published_content(q)) for q in loaded
-                ])
+                publish_initial_versions(questions, items)
                 CorrectAnswersSources.objects.bulk_create(sources)
         report["status"] = Status.APPROVED
         report["dry_run"] = options["dry_run"]

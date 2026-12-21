@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch, Q, prefetch_related_objects
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -38,12 +38,18 @@ from .serializers import AlternativeSerializer, QuestionSerializer, ReviewQuesti
 
 @question_schema
 class QuestionViewSet(ModelViewSet):
-    queryset = Question.objects.filter(status=Status.APPROVED).prefetch_related("alternatives").order_by("id")
+    queryset = Question.objects.filter(status=Status.APPROVED).select_related("current_version").order_by("id")
     serializer_class = ConsultationSerializer
     pagination_class = StandardResultsSetPagination
     filter_backends = [DjangoFilterBackend]
     filterset_class = QuestionFilter
     http_method_names = ["get", "post"]
+
+    def paginate_queryset(self, queryset):
+        page = super().paginate_queryset(queryset)
+        if page is not None:
+            prefetch_related_objects([q for q in page if q.current_version_id is None], "alternatives")
+        return page
 
     def get_permissions(self):
         if self.action in ("list", "retrieve"):
