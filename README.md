@@ -343,7 +343,7 @@ A listagem e o detalhe exibem somente questões aprovadas. Repita um filtro para
 
 O gabarito aparece imediatamente em `alternatives[].is_correct`. Quando `has_answer_key=false`, o campo agora retorna `null` em vez de um booleano. A consulta também deixa de retornar `reviewed_at`. O campo `explanation` contém somente o texto publicado ou uma string vazia. Autoria, evidências privadas e histórico administrativo ficam fora da resposta.
 
-Enquanto houver uma tentativa de simulado sem `end_date` para a conta, a lista e o detalhe retornam HTTP 403. O encerramento libera a consulta se não houver outra tentativa aberta. Os filtros por histórico de estudo ainda não estão disponíveis.
+Enquanto houver uma tentativa de simulado sem `end_date` para a conta, a lista e o detalhe retornam HTTP 403. O encerramento libera a consulta se não houver outra tentativa aberta.
 
 ### Correção compartilhada de respostas
 
@@ -362,6 +362,21 @@ No estudo, a seleção vazia é inválida. No encerramento de um simulado, use `
 
 O serviço não grava tentativas nem altera as rotas de simulados legadas. O aplicativo study usa esse serviço para corrigir e registrar as tentativas individuais.
 
+### Estudo livre
+
+Use `GET /api/v1/study/questions/` para navegar e `GET /api/v1/study/questions/{id}/` para abrir uma questão. Ambas as rotas exigem autenticação e retornam HTTP 403 durante um simulado ativo. A lista e o detalhe mostram somente questões aprovadas e versionadas com gabarito consistente e justificativa publicada em cada alternativa correta. O detalhe de uma questão indisponível retorna HTTP 404.
+
+A resposta traz `id`, `version`, `text`, `track`, `level`, `question_type` e `alternatives`. Cada alternativa traz apenas ID, posição e texto. Abrir a questão novamente oculta a solução, mesmo depois de uma tentativa anterior. Navegar não registra respostas.
+
+```http
+GET /api/v1/study/questions/?track=network&track=cloud&level=hcia&search=linux&ordering=random&seed=rodada-1&page_size=10
+GET /api/v1/study/questions/?answer_status=incorrect&ordering=newest
+```
+
+- Repita `track`, `level` e `question_type` para selecionar vários valores. Use `search` para pesquisar no enunciado e nas alternativas. Siga `next` e `previous` para navegar pelas páginas.
+- Use `ordering=oldest` (padrão) ou `newest` para ordenar pela data de criação, com desempate por ID. Em `ordering=random`, mantenha a mesma `seed` de até 64 caracteres para preservar a ordem entre páginas de um conjunto estável. Sem esse parâmetro, a ordem é reproduzível por usuário. Altere a semente para sortear outra ordem.
+- Em estudo e consulta, `answer_status=answered` seleciona questões já respondidas e `unanswered` seleciona as nunca respondidas. `incorrect` considera apenas o último resultado de estudo do próprio usuário, por data e depois ID. Respostas de simulado não entram no filtro. Ao confirmar uma nova resposta, o conjunto filtrado pode mudar.
+
 ### Tentativas de estudo
 
 Aplique todas as migrations com `python manage.py migrate`. O histórico começa vazio e não incorpora respostas de simulados antigos.
@@ -372,15 +387,15 @@ Aplique todas as migrations com `python manage.py migrate`. O histórico começa
 | GET | `/api/v1/study/attempts/` | Histórico paginado da conta, em ordem decrescente de data e ID |
 | GET | `/api/v1/study/attempts/{id}/` | Detalhe de uma tentativa própria pelo ID da tentativa |
 
-Envie o corpo em JSON, com IDs das alternativas da questão.
+Envie em JSON os IDs das alternativas e, de preferência, a `version` recebida na leitura. Se ela estiver desatualizada, a API retorna HTTP 409 sem gravar tentativa. Recarregue a questão antes de confirmar novamente. Clientes que omitem a versão continuam respondendo à versão vigente na confirmação.
 
 ```json
-{"selected_alternatives": [101, 103]}
+{"version": 1, "selected_alternatives": [101, 103]}
 ```
 
 Cada POST válido cria uma nova tentativa, inclusive quando a seleção se repete. Após confirmar, alterações visuais da seleção não devem gerar outro POST. O servidor determina a conta, a data e o resultado. A resposta contém `id`, `question`, `answered_at`, `selected_alternatives`, `is_correct` e `snapshot`. O campo `snapshot` apresenta o conteúdo da versão vigente na confirmação, incluindo classificação, enunciado, alternativas em ordem, gabarito e justificativas publicadas. Alterações posteriores no banco de questões não reescrevem o histórico.
 
-As três rotas exigem autenticação e retornam HTTP 403 enquanto a conta tiver simulado em andamento. Uma tentativa de outra pessoa ou questão indisponível para estudo retorna HTTP 404. Seleções inválidas retornam HTTP 400 sem criar tentativa. A navegação por questões de estudo e os filtros de histórico ficam para a etapa 14.
+As três rotas exigem autenticação e retornam HTTP 403 enquanto a conta tiver simulado em andamento. Uma tentativa de outra pessoa ou questão indisponível para estudo retorna HTTP 404. Seleções inválidas retornam HTTP 400 sem criar tentativa.
 
 ### Versionamento das questões
 
