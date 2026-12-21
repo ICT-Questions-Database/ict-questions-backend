@@ -53,18 +53,25 @@ class Question(Model):
                 changed_fields=", ".join(sorted(fields)),
             )
 
-    def is_eligible_for_study(self):
+    def eligible_alternatives(self):
+        """Validate and return the same options used to build the answer key."""
         if self.status != Status.APPROVED or not self.has_answer_key:
-            return False
+            raise ValidationError("Questão indisponível para correção.", code="ineligible_question")
         items = list(self.alternatives.all())
+        validate_alternatives(self.question_type, self.has_answer_key, items)
+        if any(
+            not item.explanation.strip() or not item.explanation_at
+            for item in items if item.is_correct
+        ):
+            raise ValidationError("Justificativa não publicada.", code="missing_explanation")
+        return items
+
+    def is_eligible_for_study(self):
         try:
-            validate_alternatives(self.question_type, self.has_answer_key, items)
+            self.eligible_alternatives()
         except ValidationError:
             return False
-        return all(
-            item.explanation.strip() and item.explanation_at
-            for item in items if item.is_correct
-        )
+        return True
 
     class Meta:
         db_table = "questions"
