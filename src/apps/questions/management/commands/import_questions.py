@@ -4,9 +4,10 @@ from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.utils import timezone
 
-from apps.questions.models import Question, QuestionReview
-from apps.questions.reviews import transition
+from apps.questions.models import Alternative, CorrectAnswersSources, Question, QuestionReview
+from apps.questions.versions import publish_initial_versions
 from apps.questions.submissions import QuestionSubmissionSerializer
 from apps.users.models import User
 from utils.enums import Status
@@ -44,6 +45,42 @@ def validate_batch(rows, batch):
     return new, len(seen & existing)
 
 
+@transaction.atomic
+def insert_batch(new, batch, admin):
+    """Insert validated submissions, preserving the individual approval audit trail."""
+    questions, alternatives, sources, reviews = [], [], [], []
+    now = timezone.now()
+    for key, serializer in new.items():
+        data = serializer.validated_data.copy()
+        options = data.pop("alternatives")
+        question = Question(import_key=key, **data)
+        if admin:
+            question.status = Status.APPROVED
+            question.reviewed_by = admin
+            question.reviewed_at = now
+            question.feedback = f"Importação do lote {batch}"
+            reviews.append(QuestionReview(
+                question=question, actor=admin, action=QuestionReview.Action.APPROVE,
+                previous_status=Status.PENDING, new_status=Status.APPROVED,
+                feedback=question.feedback, created_at=now,
+            ))
+        questions.append(question)
+        for position, option in enumerate(options, 1):
+            item = Alternative(
+                question=question, position=position, text=option["text"], is_correct=option["is_correct"],
+            )
+            alternatives.append(item)
+            for source in option.get("sources", []):
+                sources.append(CorrectAnswersSources(alternative=item, created_at=now, **source))
+
+    Question.objects.bulk_create(questions, batch_size=500)
+    Alternative.objects.bulk_create(alternatives, batch_size=1000)
+    CorrectAnswersSources.objects.bulk_create(sources, batch_size=500)
+    if admin:
+        publish_initial_versions(questions, alternatives)
+        QuestionReview.objects.bulk_create(reviews, batch_size=500)
+
+
 class Command(BaseCommand):
     help = "Importa um lote JSON de questões. O lote inteiro deve ser válido."
 
@@ -69,12 +106,7 @@ class Command(BaseCommand):
 
         new, skipped = validate_batch(rows, batch)
         if not options["dry_run"]:
-            with transaction.atomic():
-                for key, serializer in new.items():
-                    question = serializer.save(import_key=key, status=Status.PENDING)
-                    if admin:
-                        transition(pk=question.pk, actor=admin, action=QuestionReview.Action.APPROVE,
-                                   feedback=f"Importação do lote {batch}")
+            insert_batch(new, batch, admin)
 
         self.stdout.write(json.dumps({
             "batch": batch, "dry_run": options["dry_run"], "new_questions": len(new),
