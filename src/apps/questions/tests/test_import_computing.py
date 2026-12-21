@@ -39,6 +39,7 @@ class ComputingImportTests(TestCase):
         self.assertEqual(CorrectAnswersSources.objects.filter(status="pending").count(), 305)
         first = Question.objects.get(import_key="computing:1")
         self.assertEqual(first.reviews.get().new_status, "approved")
+        self.assertEqual(first.versions.get().version, 1)
         self.assertFalse(first.is_eligible_for_study())
         self.assertEqual(first.created_at.isoformat(), "2025-10-13T11:42:39+00:00")
         self.assertEqual(first.track, "computing")

@@ -9,6 +9,7 @@ from django.db.models import (
     Q,
     UniqueConstraint,
     PositiveSmallIntegerField,
+    JSONField, PositiveIntegerField, PROTECT,
     ForeignKey,
     DateTimeField,
     DecimalField,
@@ -183,3 +184,25 @@ class QuestionReport(Model):
                 name="unique_pending_question_report",
             ),
         ]
+
+
+class QuestionVersion(Model):
+    question = ForeignKey(Question, on_delete=PROTECT, related_name="versions")
+    version = PositiveIntegerField()
+    content = JSONField(editable=False)
+    created_at = DateTimeField(default=timezone.now, editable=False)
+
+    class Meta:
+        constraints = [
+            UniqueConstraint(fields=["question", "version"], name="unique_question_version"),
+            CheckConstraint(condition=Q(version__gt=0), name="positive_question_version"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Versões publicadas são imutáveis.")
+        kwargs["force_insert"] = True
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Versões publicadas são imutáveis.")

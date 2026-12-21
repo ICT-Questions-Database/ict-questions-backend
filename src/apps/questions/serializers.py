@@ -10,6 +10,7 @@ from rest_framework.serializers import ModelSerializer
 from utils.enums import QuestionType, Status
 from .models import Alternative, Question
 from .validation import validate_alternatives
+from .versions import publish_locked
 
 
 def check_format(question, *, complete=False):
@@ -69,6 +70,7 @@ class AlternativeSerializer(ModelSerializer):
         position = next(i for i in range(1, len(used) + 2) if i not in used)
         item = super().create({**validated_data, "position": position})
         check_format(question)
+        publish_locked(question)
         question.log_staff_edit(self.context["request"].user, [f"alternative:{item.pk}"])
         return item
 
@@ -79,6 +81,7 @@ class AlternativeSerializer(ModelSerializer):
         instance = get_object_or_404(Alternative, pk=instance.pk, question=question)
         if update_option(instance, validated_data):
             check_format(question)
+            publish_locked(question)
             question.log_staff_edit(self.context["request"].user, [f"alternative:{instance.pk}"])
         return instance
 
@@ -151,6 +154,7 @@ class QuestionSerializer(ModelSerializer):
         if fields:
             question = super().update(question, validated_data)
             check_format(question, complete=changed_options)
+            publish_locked(question)
             question.log_staff_edit(self.context["request"].user, fields)
         return question
 

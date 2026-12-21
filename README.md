@@ -360,4 +360,34 @@ Passe uma lista de IDs inteiros positivos, distintos e pertencentes à questão.
 
 No estudo, a seleção vazia é inválida. No encerramento de um simulado, use `key.grade(selected_alternatives, allow_blank=True)` para distinguir `unanswered` de `incorrect`. O método `outcome.points(weight)` recebe o peso em `Decimal` da configuração da prova. Só `correct` recebe o valor integral.
 
-O serviço não grava tentativas nem altera as rotas de simulados legadas. A persistência do conteúdo avaliado e a integração com as APIs pertencem às próximas etapas.
+O serviço não grava tentativas nem altera as rotas de simulados legadas. O aplicativo study usa esse serviço para corrigir e registrar as tentativas individuais.
+
+### Tentativas de estudo
+
+Aplique todas as migrations com `python manage.py migrate`. O histórico começa vazio e não incorpora respostas de simulados antigos.
+
+| Método | Rota | Resultado |
+|---|---|---|
+| POST | `/api/v1/study/questions/{id}/answer/` | Confirma a seleção da questão e devolve a tentativa corrigida com HTTP 201 |
+| GET | `/api/v1/study/attempts/` | Histórico paginado da conta, em ordem decrescente de data e ID |
+| GET | `/api/v1/study/attempts/{id}/` | Detalhe de uma tentativa própria pelo ID da tentativa |
+
+Envie o corpo em JSON, com IDs das alternativas da questão.
+
+```json
+{"selected_alternatives": [101, 103]}
+```
+
+Cada POST válido cria uma nova tentativa, inclusive quando a seleção se repete. Após confirmar, alterações visuais da seleção não devem gerar outro POST. O servidor determina a conta, a data e o resultado. A resposta contém `id`, `question`, `answered_at`, `selected_alternatives`, `is_correct` e `snapshot`. O campo `snapshot` apresenta o conteúdo da versão vigente na confirmação, incluindo classificação, enunciado, alternativas em ordem, gabarito e justificativas publicadas. Alterações posteriores no banco de questões não reescrevem o histórico.
+
+As três rotas exigem autenticação e retornam HTTP 403 enquanto a conta tiver simulado em andamento. Uma tentativa de outra pessoa ou questão indisponível para estudo retorna HTTP 404. Seleções inválidas retornam HTTP 400 sem criar tentativa. A navegação por questões de estudo e os filtros de histórico ficam para a etapa 14.
+
+### Versionamento das questões
+
+A primeira aprovação cria uma `QuestionVersion`. Alterações no enunciado, track, nível, tipo, alternativas, gabarito ou justificativa publicada geram uma nova versão na mesma transação da edição. A carga inicial também cria versões. Rascunhos, evidências privadas, denúncias, respostas e edições sem mudança de conteúdo não geram versões.
+
+As tentativas compartilham o conteúdo da versão por referência. A seleção, o resultado e a data permanecem individuais. O histórico continua retornando `snapshot` com a mesma estrutura. O PostgreSQL bloqueia alterações e exclusões das versões. Use os fluxos administrativos para editar questões, pois alterações diretas no banco não publicam versões. Se a versão e o conteúdo atual divergirem, a confirmação de estudo fica indisponível até que sejam sincronizados.
+
+**Atualização de banco existente.** Faça backup, suspenda as gravações e aplique todas as migrations antes de iniciar o código novo. A migration `questions.0012` cria a tabela de versões. As migrations `study.0002` a `study.0004` vinculam as tentativas, agrupando cópias consecutivas iguais por questão em ordem de data e ID. A primeira observação de uma versão histórica fornece a data usada na migração. Edições antigas sem registro nas tentativas não podem ser reconstruídas. Questões aprovadas recebem uma versão do conteúdo atual quando necessário.
+
+A reversão até `study.0001` restaura as cópias individuais. Reverter também `questions.0012` remove a tabela de versões, inclusive versões sem tentativas. As rotas legadas de simulados continuam inalteradas.

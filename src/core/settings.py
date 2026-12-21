@@ -51,6 +51,7 @@ LOCAL_APPS = [
     "apps.users",
     "apps.authentication",
     "apps.questions",
+    "apps.study",
     "apps.exams",
 ]
 
