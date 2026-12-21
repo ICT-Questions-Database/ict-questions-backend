@@ -4,7 +4,7 @@ from utils.enums import Level, QuestionType, Track
 from .models import StudyAttempt
 
 
-class AlternativeIdField(serializers.IntegerField):
+class PositiveIntegerField(serializers.IntegerField):
     def to_internal_value(self, data):
         if type(data) is not int:
             self.fail("invalid")
@@ -12,9 +12,9 @@ class AlternativeIdField(serializers.IntegerField):
 
 
 class StudyAnswerSerializer(serializers.Serializer):
-    version = serializers.IntegerField(min_value=1, required=False)
+    version = PositiveIntegerField(min_value=1)
     selected_alternatives = serializers.ListField(
-        child=AlternativeIdField(min_value=1), allow_empty=False, max_length=4,
+        child=PositiveIntegerField(min_value=1), allow_empty=False, max_length=4,
     )
 
 
@@ -58,3 +58,10 @@ class StudyQuestionSerializer(serializers.Serializer):
     level = serializers.ChoiceField(choices=Level.choices)
     question_type = serializers.ChoiceField(choices=QuestionType.choices)
     alternatives = StudyOptionSerializer(many=True)
+
+
+    def to_representation(self, instance):
+        version = instance.current_version
+        return super().to_representation({
+            **version.content, "id": instance.pk, "version": version.version,
+        })

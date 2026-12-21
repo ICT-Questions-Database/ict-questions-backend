@@ -10,7 +10,7 @@ from rest_framework.serializers import ModelSerializer
 from utils.enums import QuestionType, Status
 from .models import Alternative, Question
 from .validation import validate_alternatives
-from .versions import publish_locked
+from .versions import publish_locked, published_content
 
 
 def check_format(question, *, complete=False):
@@ -188,26 +188,35 @@ class ReviewQuestionSerializer(QuestionSerializer):
         ]
 
 
-class ConsultationAlternativeSerializer(ModelSerializer):
-    is_correct = serializers.SerializerMethodField()
-    explanation = serializers.SerializerMethodField()
-
-    def get_is_correct(self, obj) -> bool | None:
-        return obj.is_correct if obj.question.has_answer_key else None
-
-    def get_explanation(self, obj) -> str:
-        return obj.explanation if obj.explanation_at else ""
-
-    class Meta:
-        model = Alternative
-        fields = ["id", "question", "text", "position", "is_correct", "explanation"]
+class ConsultationAlternativeSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    question = serializers.IntegerField()
+    text = serializers.CharField()
+    position = serializers.IntegerField()
+    is_correct = serializers.BooleanField(allow_null=True)
+    explanation = serializers.CharField(allow_blank=True)
 
 
 class ConsultationSerializer(QuestionSerializer):
     alternatives = ConsultationAlternativeSerializer(many=True, read_only=True)
+    has_multiple_answers = serializers.BooleanField(read_only=True)
 
     class Meta(QuestionSerializer.Meta):
         fields = [field for field in QuestionSerializer.Meta.fields if field != "reviewed_at"]
+
+    def to_representation(self, instance):
+        version = instance.current_version
+        # Legacy approved records may predate publication.
+        content = version.content if version else published_content(instance, instance.alternatives.all())
+        return super().to_representation({
+            **content, "id": instance.pk, "weight": instance.weight, "status": instance.status,
+            "has_answer_key": instance.has_answer_key,
+            "has_multiple_answers": content["question_type"] == QuestionType.MULTIPLE_ANSWER,
+            "alternatives": [
+                {**item, "question": instance.pk, "is_correct": item["is_correct"] if instance.has_answer_key else None}
+                for item in content["alternatives"]
+            ],
+        })
 
 
 class ConsultationMetadataSerializer(serializers.Serializer):

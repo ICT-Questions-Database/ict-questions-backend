@@ -33,7 +33,7 @@ class StudyAttemptTests(APITestCase):
         self.history = reverse("study-attempt-list")
 
     def answer(self, selection, **extra):
-        return self.client.post(self.url, {"selected_alternatives": selection, **extra}, format="json")
+        return self.client.post(self.url, {"version": 1, "selected_alternatives": selection, **extra}, format="json")
 
     def record(self):
         result = self.answer([self.wrong.pk], user=self.other.pk, is_correct=True, snapshot={})
@@ -84,7 +84,9 @@ class StudyAttemptTests(APITestCase):
             Question.objects.update(status=state, has_answer_key=has_key)
             if state == Status.APPROVED and has_key:
                 self.question.alternatives.update(explanation_at=None)
-            self.assertEqual(self.answer([self.correct.pk]).status_code, 404)
+            self.question.refresh_from_db()
+            publish_locked(self.question)
+            self.assertEqual(self.answer([self.correct.pk], version=self.question.current_version.version).status_code, 404)
         self.assertFalse(StudyAttempt.objects.exists())
 
     def test_history_is_read_only_and_private_even_for_staff(self):
@@ -122,7 +124,7 @@ class StudyAttemptTests(APITestCase):
         review = reverse("review-questions-detail", args=[self.question.pk])
         self.assertEqual(self.client.patch(review, {"level": "hcip"}).status_code, 200)
         self.assertEqual(self.question.versions.count(), 2)
-        self.assertEqual(self.answer([self.correct.pk]).data["snapshot"]["level"], "hcip")
+        self.assertEqual(self.answer([self.correct.pk], version=2).data["snapshot"]["level"], "hcip")
         self.client.force_authenticate(self.student)
         self.assertEqual(self.client.get(detail).data["snapshot"]["level"], "hcia")
         self.assertEqual(self.question.versions.count(), 2)

@@ -29,6 +29,9 @@ class Question(Model):
     CORRECTABLE = (Status.REJECTED, Status.CHANGES_REQUESTED)
     AUTHOR_EDITABLE = (Status.PENDING, *CORRECTABLE)
 
+    current_version = ForeignKey(
+        "QuestionVersion", on_delete=PROTECT, related_name="+", null=True, editable=False,
+    )
     import_key = CharField(max_length=129, null=True, unique=True, editable=False)
     submitted_by = ForeignKey(settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, blank=True, related_name="user")
     reviewed_by = ForeignKey(settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, blank=True, related_name="reviewer")
@@ -54,11 +57,12 @@ class Question(Model):
                 changed_fields=", ".join(sorted(fields)),
             )
 
-    def eligible_alternatives(self):
+    def eligible_alternatives(self, items=None):
         """Validate and return the same options used to build the answer key."""
         if self.status != Status.APPROVED or not self.has_answer_key:
             raise ValidationError("Questão indisponível para correção.", code="ineligible_question")
-        items = list(self.alternatives.all())
+        if items is None:
+            items = list(self.alternatives.all())
         validate_alternatives(self.question_type, self.has_answer_key, items)
         if any(
             not item.explanation.strip() or not item.explanation_at
@@ -67,9 +71,9 @@ class Question(Model):
             raise ValidationError("Justificativa não publicada.", code="missing_explanation")
         return items
 
-    def is_eligible_for_study(self):
+    def is_eligible_for_study(self, items=None):
         try:
-            self.eligible_alternatives()
+            self.eligible_alternatives(items)
         except ValidationError:
             return False
         return True
@@ -190,6 +194,7 @@ class QuestionVersion(Model):
     question = ForeignKey(Question, on_delete=PROTECT, related_name="versions")
     version = PositiveIntegerField()
     content = JSONField(editable=False)
+    is_eligible_for_study = BooleanField(default=False, editable=False)
     created_at = DateTimeField(default=timezone.now, editable=False)
 
     class Meta:

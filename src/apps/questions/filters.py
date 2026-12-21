@@ -6,9 +6,9 @@ from .models import Alternative, Question
 
 
 class QuestionFilter(django_filters.FilterSet):
-    track = django_filters.MultipleChoiceFilter(choices=Track.choices)
-    level = django_filters.MultipleChoiceFilter(choices=Level.choices)
-    question_type = django_filters.MultipleChoiceFilter(choices=QuestionType.choices)
+    track = django_filters.MultipleChoiceFilter(distinct=False, choices=Track.choices)
+    level = django_filters.MultipleChoiceFilter(distinct=False, choices=Level.choices)
+    question_type = django_filters.MultipleChoiceFilter(distinct=False, choices=QuestionType.choices)
     has_answer = django_filters.BooleanFilter(field_name="has_answer_key")
     text = django_filters.CharFilter(field_name="text", lookup_expr="icontains")
     search = django_filters.CharFilter(method="search_content", label="Enunciado ou alternativa")

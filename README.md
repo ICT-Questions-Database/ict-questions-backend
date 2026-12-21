@@ -347,7 +347,7 @@ Enquanto houver uma tentativa de simulado sem `end_date` para a conta, a lista e
 
 ### Correção compartilhada de respostas
 
-O serviço interno `apps.questions.grading` atende ao estudo e aos simulados. `AnswerKey.from_question(question)` valida a elegibilidade e captura os IDs das alternativas e das respostas corretas em memória. O gabarito é interno e não deve ser serializado para o estudante antes da correção. Use `prefetch_related("alternatives")` ao preparar várias questões.
+O estudo usa `AnswerKey.from_version(question.current_version)` para corrigir a resposta com a versão publicada. O serviço interno `apps.questions.grading` também está disponível para a futura integração dos simulados. `AnswerKey.from_question(question)` valida a elegibilidade e captura os IDs das alternativas e das respostas corretas em memória. O gabarito é interno e não deve ser serializado para o estudante antes da correção. Use `prefetch_related("alternatives")` ao preparar várias questões.
 
 ```python
 from apps.questions.grading import AnswerKey
@@ -387,7 +387,7 @@ Aplique todas as migrations com `python manage.py migrate`. O histórico começa
 | GET | `/api/v1/study/attempts/` | Histórico paginado da conta, em ordem decrescente de data e ID |
 | GET | `/api/v1/study/attempts/{id}/` | Detalhe de uma tentativa própria pelo ID da tentativa |
 
-Envie em JSON os IDs das alternativas e, de preferência, a `version` recebida na leitura. Se ela estiver desatualizada, a API retorna HTTP 409 sem gravar tentativa. Recarregue a questão antes de confirmar novamente. Clientes que omitem a versão continuam respondendo à versão vigente na confirmação.
+**Mudança incompatível na fase 3.1.** Envie em JSON os IDs das alternativas e a `version` recebida na leitura. O campo é obrigatório e deve ser um inteiro positivo. A ausência ou o formato inválido retorna HTTP 400. Se ela estiver desatualizada, a API retorna HTTP 409 sem gravar tentativa. Recarregue a questão antes de confirmar novamente.
 
 ```json
 {"version": 1, "selected_alternatives": [101, 103]}
@@ -401,8 +401,12 @@ As três rotas exigem autenticação e retornam HTTP 403 enquanto a conta tiver 
 
 A primeira aprovação cria uma `QuestionVersion`. Alterações no enunciado, track, nível, tipo, alternativas, gabarito ou justificativa publicada geram uma nova versão na mesma transação da edição. A carga inicial também cria versões. Rascunhos, evidências privadas, denúncias, respostas e edições sem mudança de conteúdo não geram versões.
 
-As tentativas compartilham o conteúdo da versão por referência. A seleção, o resultado e a data permanecem individuais. O histórico continua retornando `snapshot` com a mesma estrutura. O PostgreSQL bloqueia alterações e exclusões das versões. Use os fluxos administrativos para editar questões, pois alterações diretas no banco não publicam versões. Se a versão e o conteúdo atual divergirem, a confirmação de estudo fica indisponível até que sejam sincronizados.
+As tentativas compartilham o conteúdo da versão por referência. A seleção, o resultado e a data permanecem individuais. O histórico continua retornando `snapshot` com a mesma estrutura. O PostgreSQL bloqueia alterações e exclusões das versões. Use os fluxos administrativos para editar questões, pois alterações diretas no banco não publicam versões. A consulta de questões versionadas, o estudo e a correção usam o conteúdo de `Question.current_version`. A consulta continua aceitando registros legados aprovados sem versão. O estudo exige uma versão vigente elegível. Alterações diretas nos dados de edição não substituem o conteúdo publicado.
 
 **Atualização de banco existente.** Faça backup, suspenda as gravações e aplique todas as migrations antes de iniciar o código novo. A migration `questions.0012` cria a tabela de versões. As migrations `study.0002` a `study.0004` vinculam as tentativas, agrupando cópias consecutivas iguais por questão em ordem de data e ID. A primeira observação de uma versão histórica fornece a data usada na migração. Edições antigas sem registro nas tentativas não podem ser reconstruídas. Questões aprovadas recebem uma versão do conteúdo atual quando necessário.
+
+As migrations `questions.0013` a `questions.0015` dependem de `study.0004`. Elas vinculam as questões aprovadas à última versão existente e calculam a elegibilidade a partir do conteúdo histórico. No PostgreSQL, o preenchimento ocorre em transação com bloqueio da tabela de versões e suspensão temporária do gatilho de imutabilidade. Execute as migrations com o proprietário da tabela. O banco rejeita vínculos entre uma questão e a versão de outra.
+
+A publicação calcula `QuestionVersion.is_eligible_for_study` para cada versão nova. A elegibilidade exige formato e gabarito válidos e justificativa publicada para cada item correto. A importação em lote grava questões, alternativas, evidências e, quando aprovadas, versões e eventos de aprovação na mesma transação. Aprovar o lote sem justificativas libera somente a consulta.
 
 A reversão até `study.0001` restaura as cópias individuais. Reverter também `questions.0012` remove a tabela de versões, inclusive versões sem tentativas. As rotas legadas de simulados continuam inalteradas.
