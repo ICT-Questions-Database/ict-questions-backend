@@ -15,6 +15,8 @@ from utils.enums import Level, QuestionType, Track
 
 
 class ExamAttempt(Model):
+    configuration_snapshot = models.JSONField(null=True, editable=False)
+    deadline = DateTimeField(null=True, editable=False)
     user = ForeignKey(settings.AUTH_USER_MODEL, on_delete=CASCADE)
     grade = FloatField()
     track = CharField(max_length=50, choices=Track.choices)
@@ -26,14 +28,35 @@ class ExamAttempt(Model):
 
     class Meta:
         db_table = "exam_attempts"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user"],
+                condition=models.Q(configuration_snapshot__isnull=False, end_date__isnull=True),
+                name="one_active_generated_exam",
+            )
+        ]
 
 
 class ExamQuestion(Model):
+    question_version = ForeignKey("questions.QuestionVersion", on_delete=models.PROTECT, null=True)
+    position = models.PositiveSmallIntegerField(null=True)
+    alternative_order = models.JSONField(null=True)
+    points = models.DecimalField(max_digits=6, decimal_places=2, null=True)
     exam_attempt = ForeignKey(ExamAttempt, on_delete=CASCADE)
     question = ForeignKey(Question, on_delete=CASCADE)
 
     class Meta:
         db_table = "exam_questions"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["exam_attempt", "position"], name="unique_exam_position"
+            ),
+            models.UniqueConstraint(
+                fields=["exam_attempt", "question"],
+                condition=models.Q(question_version__isnull=False),
+                name="unique_generated_exam_question",
+            ),
+        ]
 
 
 EXAM_LEVEL_CHOICES = [(item.value, item.label) for item in (Level.HCIA, Level.HCIP)]

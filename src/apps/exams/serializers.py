@@ -33,7 +33,7 @@ class ExamQuestionSerializer(ModelSerializer):
 
     class Meta:
         model = ExamQuestion
-        fields = "__all__"
+        fields = ["id", "exam_attempt", "question"]
 
 
 class ExamQuestionRuleSerializer(ModelSerializer):
