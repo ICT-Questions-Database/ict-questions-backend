@@ -1,3 +1,4 @@
+from django.db import transaction
 from drf_spectacular.utils import extend_schema
 from rest_framework.decorators import action
 from rest_framework.generics import ListAPIView
@@ -6,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.viewsets import ModelViewSet
 
+from .execution import prepare_exam_start
 from .generation import exam_availability
 from .models import ExamAttempt, ExamConfiguration, ExamQuestion
 from .schema import exam_attempt_schema, exam_question_schema
@@ -33,10 +35,12 @@ class ExamAttemptViewSet(ModelViewSet):
         )
 
     @action(detail=False, methods=["post"])
+    @transaction.atomic
     def start_exam(self, request):
         """
         Cria um ExamAttempt quando o usuário inicia a prova
         """
+        prepare_exam_start(request.user)
         track = request.data.get("track")
         level = request.data.get("level")
 

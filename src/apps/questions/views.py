@@ -140,7 +140,7 @@ class QuestionReportViewSet(ReadOnlyModelViewSet):
 
     queryset = QuestionReport.objects.order_by("created_at", "pk")
     serializer_class = ReportSerializer
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsAdminUser, CanConsultQuestions]
     pagination_class = StandardResultsSetPagination
 
     @extend_schema(
@@ -187,6 +187,7 @@ class SubmissionViewSet(UpdateModelMixin, DestroyModelMixin, ReadOnlyModelViewSe
 
     queryset = Question.objects.all().order_by("id")
     serializer_class = QuestionSerializer
+    permission_classes = [IsAuthenticated, CanConsultQuestions]
     pagination_class = StandardResultsSetPagination
     http_method_names = ["get", "put", "patch", "delete"]
 
@@ -266,7 +267,7 @@ class PendingQuestionsViewSet(SubmissionViewSet):
 class ReviewQuestionsViewSet(UpdateModelMixin, ReadOnlyModelViewSet):
     queryset = Question.objects.order_by("updated_at", "pk")
     serializer_class = ReviewQuestionSerializer
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsAdminUser, CanConsultQuestions]
     pagination_class = StandardResultsSetPagination
     http_method_names = ["get", "put", "patch", "post"]
 
@@ -354,7 +355,7 @@ class ReviewQuestionsViewSet(UpdateModelMixin, ReadOnlyModelViewSet):
 
 @alternative_schema
 class AlternativeViewSet(ModelViewSet):
-    permission_classes = [IsAuthenticated, CanEditAlternative]
+    permission_classes = [IsAuthenticated, CanEditAlternative, CanConsultQuestions]
     serializer_class = AlternativeSerializer
     http_method_names = ["post", "put", "delete", "patch"]
     queryset = Alternative.objects.exclude(question__status=Status.ARCHIVED)
@@ -377,7 +378,7 @@ class AlternativeViewSet(ModelViewSet):
         responses=ExplanationSerializer,
         summary="Publicar justificativa textual ou removê-la com texto vazio",
     )
-    @action(detail=True, methods=["put"], permission_classes=[IsAdminUser])
+    @action(detail=True, methods=["put"], permission_classes=[IsAdminUser, CanConsultQuestions])
     @transaction.atomic
     def explanation(self, request, pk=None):
         serializer = ExplanationSerializer(data=request.data)
@@ -402,6 +403,7 @@ class CorrectAnswersSourcesViewSet(ModelViewSet):
     """Evidências privadas. Estudantes acessam seus envios nas questões próprias que podem editar."""
 
     serializer_class = EvidenceSerializer
+    permission_classes = [IsAuthenticated, CanConsultQuestions]
     http_method_names = ["get", "post", "put", "delete", "patch"]
 
     def get_queryset(self):
@@ -468,7 +470,7 @@ class CorrectAnswersSourcesViewSet(ModelViewSet):
         return super().destroy(request, *args, **kwargs)
 
     @extend_schema(request=EvidenceDecisionSerializer, responses=EvidenceSerializer)
-    @action(detail=True, methods=["post"], permission_classes=[IsAdminUser])
+    @action(detail=True, methods=["post"], permission_classes=[IsAdminUser, CanConsultQuestions])
     @transaction.atomic
     def review(self, request, pk=None):
         decision = EvidenceDecisionSerializer(data=request.data)

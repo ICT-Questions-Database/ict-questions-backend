@@ -38,6 +38,8 @@ class ExamAttempt(Model):
 
 
 class ExamQuestion(Model):
+    selected_alternatives = models.JSONField(default=list, blank=True)
+    flagged = models.BooleanField(default=False)
     question_version = ForeignKey("questions.QuestionVersion", on_delete=models.PROTECT, null=True)
     position = models.PositiveSmallIntegerField(null=True)
     alternative_order = models.JSONField(null=True)

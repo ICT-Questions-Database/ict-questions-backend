@@ -2,7 +2,6 @@ from collections import defaultdict
 from datetime import timedelta
 from random import shuffle
 
-from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Count, F, Window
 from django.db.models.fields.json import KeyTextTransform
@@ -12,6 +11,7 @@ from apps.study.queries import study_questions
 from utils.enums import QuestionType
 from utils.errors import GenericError
 
+from .execution import prepare_exam_start
 from .models import ExamAttempt, ExamConfiguration, ExamQuestion
 from .serializers import ExamConfigurationSerializer
 
@@ -74,11 +74,7 @@ def exam_availability(track, level):
 
 @transaction.atomic
 def generate_exam(*, user, track, level):
-    get_user_model().objects.select_for_update().only("pk").get(pk=user.pk)
-    if ExamAttempt.objects.filter(
-        user=user, configuration_snapshot__isnull=False, end_date__isnull=True
-    ).exists():
-        raise GenericError(409, "Já existe um simulado em andamento.", "active_exam")
+    prepare_exam_start(user)
     config = _configuration(track, level)
     pool = _pool(config)
     # One SQL statement keeps all three random samples on the same database snapshot.
