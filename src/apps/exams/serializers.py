@@ -27,7 +27,10 @@ class ExamAttemptSerializer(ModelSerializer):
 
 class ExamQuestionSerializer(ModelSerializer):
     def validate_exam_attempt(self, attempt):
-        if attempt.user_id != self.context["request"].user.pk:
+        if (
+            attempt.configuration_snapshot is not None
+            or attempt.user_id != self.context["request"].user.pk
+        ):
             raise PermissionDenied()
         return attempt
 

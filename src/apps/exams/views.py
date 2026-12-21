@@ -19,7 +19,9 @@ class ExamAttemptViewSet(ModelViewSet):
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return self.queryset.none()
-        return ExamAttempt.objects.filter(user=self.request.user)
+        return ExamAttempt.objects.filter(
+            user=self.request.user, configuration_snapshot__isnull=True
+        )
 
     @action(detail=False, methods=["post"])
     def start_exam(self, request):
@@ -52,7 +54,9 @@ class ExamQuestionViewSet(ModelViewSet):
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return self.queryset.none()
-        return self.queryset.filter(exam_attempt__user=self.request.user)
+        return self.queryset.filter(
+            exam_attempt__user=self.request.user, exam_attempt__configuration_snapshot__isnull=True
+        )
 
     def get_permissions(self):
         if self.action == "create":
