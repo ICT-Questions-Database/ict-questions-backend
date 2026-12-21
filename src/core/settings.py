@@ -198,6 +198,8 @@ REST_FRAMEWORK = {
 
 SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
+        "LevelEnum": "utils.enums.Level",
+        "ExamLevelEnum": "apps.exams.models.EXAM_LEVEL_CHOICES",
         "ReviewStatusEnum": "utils.enums.Status",
         "ReportStateEnum": "apps.questions.reports.ReportState",
     },

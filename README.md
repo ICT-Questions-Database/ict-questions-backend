@@ -467,3 +467,21 @@ Após a primeira execução no GitHub, configure uma regra de proteção para
 `develop` e `main` em Settings → Rules → Rulesets. Para exigir as verificações
 antes do merge, habilite a exigência de pull request e de status checks e
 selecione `Code Quality`, `Django Checks` e `Tests` do GitHub Actions.
+
+## Configurações de simulados
+
+Após aplicar as migrations, consulte `GET /api/v1/exams/configurations/` com
+autenticação. A resposta é uma lista das versões ativas para Cloud, Computing
+e Network nos níveis HCIA e HCIP. Cada configuração inclui `track`, `level`,
+`version`, `duration_minutes`, `passing_score` e `rules`. Cada regra informa
+`question_type`, `quantity` e `points`, na ordem de apresentação dos blocos.
+As pontuações são strings decimais.
+
+| Nível | Minutos | Single Answer | Multiple Answer | True/False |
+|---|---:|---:|---:|---:|
+| HCIA | 60 | 25 × 16 | 20 × 18 | 15 × 16 |
+| HCIP | 120 | 63 × 6,4 | 50 × 7,2 | 37 × 6,4 |
+
+Os dois níveis têm 1.000 pontos e aprovação a partir de 600. A distribuição
+do HCIP é provisória. A listagem descreve o formato da prova. A disponibilidade
+de questões no banco ainda será verificada na etapa de geração.

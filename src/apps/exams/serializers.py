@@ -1,7 +1,7 @@
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.serializers import CharField, ModelSerializer
 
-from .models import ExamAttempt, ExamQuestion
+from .models import ExamAttempt, ExamConfiguration, ExamQuestion, ExamQuestionRule
 
 
 class ExamAttemptSerializer(ModelSerializer):
@@ -34,3 +34,17 @@ class ExamQuestionSerializer(ModelSerializer):
     class Meta:
         model = ExamQuestion
         fields = "__all__"
+
+
+class ExamQuestionRuleSerializer(ModelSerializer):
+    class Meta:
+        model = ExamQuestionRule
+        fields = ["question_type", "quantity", "points"]
+
+
+class ExamConfigurationSerializer(ModelSerializer):
+    rules = ExamQuestionRuleSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = ExamConfiguration
+        fields = ["track", "level", "version", "duration_minutes", "passing_score", "rules"]
