@@ -1,3 +1,5 @@
+from django.db.models import Q
+from django.utils import timezone
 from rest_framework.permissions import BasePermission
 
 
@@ -16,4 +18,8 @@ class CanConsultQuestions(BasePermission):
     def has_permission(self, request, view):
         from apps.exams.models import ExamAttempt
 
-        return not ExamAttempt.objects.filter(user=request.user, end_date__isnull=True).exists()
+        return not ExamAttempt.objects.filter(
+            Q(deadline__isnull=True) | Q(deadline__gt=timezone.now()),
+            user=request.user,
+            end_date__isnull=True,
+        ).exists()
