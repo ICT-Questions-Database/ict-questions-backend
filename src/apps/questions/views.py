@@ -20,6 +20,7 @@ from .filters import QuestionFilter
 from .submissions import QuestionSubmissionSerializer, ReviewEditSerializer, SubmissionEditSerializer
 from .models import Alternative, CorrectAnswersSources, Question, QuestionReport
 from .reports import ReportSubmissionSerializer, ReportSerializer, ResolutionSerializer
+from .versions import publish_locked
 from .permissions import CanConsultQuestions, CanEditAlternative
 from .reviews import (
     IMPORTED_CORRECTIONS, archive_locked, Action, DuplicateSerializer, FeedbackSerializer, RejectionSerializer,
@@ -301,6 +302,7 @@ class AlternativeViewSet(ModelViewSet):
         question.log_staff_edit(self.request.user, [f"deleted_alternative:{instance.pk}"])
         remove_option(instance)
         check_format(question)
+        publish_locked(question)
 
     @extend_schema(
         request=ExplanationSerializer, responses=ExplanationSerializer,
@@ -319,6 +321,7 @@ class AlternativeViewSet(ModelViewSet):
         item.explanation_by = request.user if item.explanation else None
         item.explanation_at = timezone.now() if item.explanation else None
         item.save(update_fields=["explanation", "explanation_by", "explanation_at"])
+        publish_locked(item.question)
         item.question.log_staff_edit(request.user, [f"explanation:{item.pk}"])
         return Response(serializer.data)
 

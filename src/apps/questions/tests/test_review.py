@@ -131,9 +131,12 @@ class QuestionReviewTests(APITestCase):
         self.assertEqual(event.action, "edit")
         self.assertEqual(event.changed_fields, "text")
         self.assertEqual(event.actor, self.admin)
+        self.assertFalse(self.question.versions.exists())
         self.assertEqual(self.decide("approve").status_code, 200)
+        self.assertEqual(self.question.versions.get().content["text"], "Updated")
         self.assertEqual(self.client.patch(self.review, {"text": "Corrected"}).status_code, 200)
         self.assertEqual(self.question.reviews.last().new_status, Status.APPROVED)
+        self.assertEqual(self.question.versions.get(version=2).content["text"], "Corrected")
 
     def test_review_update_cannot_replace_decision(self):
         result = self.client.patch(self.review, {"status": "approved"})

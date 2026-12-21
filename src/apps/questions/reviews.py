@@ -10,6 +10,7 @@ from utils.enums import Status
 from utils.errors import GenericError
 from .evidence import EvidenceSerializer
 from .models import Question, QuestionReview
+from .versions import publish_locked
 from .serializers import AlternativeSerializer, ReviewQuestionSerializer, check_format
 
 
@@ -117,6 +118,8 @@ def transition(*, pk, actor, action, feedback="", duplicate_of=None, imported=Fa
     question.reviewed_by = None if resubmitting else actor
     question.reviewed_at = None if resubmitting else now
     question.save(update_fields=["status", "reviewed_by", "reviewed_at", "feedback", "updated_at"])
+    if action == Action.APPROVE:
+        publish_locked(question)
     QuestionReview.objects.create(
         question=question, actor=actor, action=action, previous_status=previous,
         new_status=question.status, feedback=feedback,
