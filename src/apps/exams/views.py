@@ -1,11 +1,12 @@
 from rest_framework.decorators import action
+from rest_framework.generics import ListAPIView
 from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
 
-from .models import ExamAttempt, ExamQuestion
+from .models import ExamAttempt, ExamConfiguration, ExamQuestion
 from .schema import exam_attempt_schema, exam_question_schema
-from .serializers import ExamAttemptSerializer, ExamQuestionSerializer
+from .serializers import ExamAttemptSerializer, ExamConfigurationSerializer, ExamQuestionSerializer
 from .services import finish_exam_attempt
 
 
@@ -57,3 +58,11 @@ class ExamQuestionViewSet(ModelViewSet):
         if self.action == "create":
             return [IsAdminUser()]
         return super().get_permissions()
+
+
+class ExamConfigurationListView(ListAPIView):
+    """Lista as configurações ativas de simulados, com os blocos na ordem da prova."""
+
+    queryset = ExamConfiguration.objects.filter(is_active=True).prefetch_related("rules")
+    serializer_class = ExamConfigurationSerializer
+    pagination_class = None

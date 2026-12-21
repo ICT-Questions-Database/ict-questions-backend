@@ -1,8 +1,9 @@
 from django.urls import path
 
-from .views import ExamAttemptViewSet, ExamQuestionViewSet
+from .views import ExamAttemptViewSet, ExamConfigurationListView, ExamQuestionViewSet
 
 urlpatterns = [
+    path("configurations/", ExamConfigurationListView.as_view(), name="examconfiguration-list"),
     # ExamAttempt
     path("exam_attempts/", ExamAttemptViewSet.as_view({"get": "list"}), name="examattempt-list"),
     path(
