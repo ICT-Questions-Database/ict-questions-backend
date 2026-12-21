@@ -12,6 +12,7 @@ class AlternativeIdField(serializers.IntegerField):
 
 
 class StudyAnswerSerializer(serializers.Serializer):
+    version = serializers.IntegerField(min_value=1, required=False)
     selected_alternatives = serializers.ListField(
         child=AlternativeIdField(min_value=1), allow_empty=False, max_length=4,
     )
@@ -41,3 +42,19 @@ class StudyAttemptSerializer(serializers.ModelSerializer):
         model = StudyAttempt
         fields = ["id", "question", "answered_at", "is_correct", "selected_alternatives", "snapshot"]
         read_only_fields = fields
+
+
+class StudyOptionSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    position = serializers.IntegerField()
+    text = serializers.CharField()
+
+
+class StudyQuestionSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    version = serializers.IntegerField()
+    text = serializers.CharField()
+    track = serializers.ChoiceField(choices=Track.choices)
+    level = serializers.ChoiceField(choices=Level.choices)
+    question_type = serializers.ChoiceField(choices=QuestionType.choices)
+    alternatives = StudyOptionSerializer(many=True)

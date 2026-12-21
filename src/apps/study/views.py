@@ -4,10 +4,13 @@ from rest_framework.parsers import JSONParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.questions.models import Question
 from apps.questions.permissions import CanConsultQuestions
 from utils.pagination import StandardResultsSetPagination
+from .filters import StudyQuestionFilter
+from .queries import study_questions
 from .models import StudyAttempt
-from .serializers import StudyAnswerSerializer, StudyAttemptSerializer
+from .serializers import StudyAnswerSerializer, StudyAttemptSerializer, StudyQuestionSerializer
 from .services import record_attempt
 
 
@@ -23,6 +26,7 @@ class StudyAnswerView(CreateAPIView):
             400: OpenApiResponse(description="Seleção inválida."),
             403: OpenApiResponse(description="Simulado em andamento."),
             404: OpenApiResponse(description="Questão indisponível para estudo."),
+            409: OpenApiResponse(description="Versão desatualizada. Recarregue a questão."),
         },
     )
     def post(self, request, pk):
@@ -49,3 +53,23 @@ class StudyAttemptList(AttemptHistoryMixin, ListAPIView):
 
 class StudyAttemptDetail(AttemptHistoryMixin, RetrieveAPIView):
     """Conteúdo e correção preservados no momento da confirmação."""
+
+
+class StudyQuestionMixin:
+    permission_classes = [IsAuthenticated, CanConsultQuestions]
+    serializer_class = StudyQuestionSerializer
+    queryset = Question.objects.none()
+
+    def get_queryset(self):
+        return study_questions()
+
+
+class StudyQuestionList(StudyQuestionMixin, ListAPIView):
+    """Questões elegíveis sem solução. Use ordering=random e mantenha seed ao paginar."""
+
+    pagination_class = StandardResultsSetPagination
+    filterset_class = StudyQuestionFilter
+
+
+class StudyQuestionDetail(StudyQuestionMixin, RetrieveAPIView):
+    """Abrir uma questão para uma nova resolução, sem revelar o gabarito."""
