@@ -344,3 +344,20 @@ A listagem e o detalhe exibem somente questões aprovadas. Repita um filtro para
 O gabarito aparece imediatamente em `alternatives[].is_correct`. Quando `has_answer_key=false`, o campo agora retorna `null` em vez de um booleano. A consulta também deixa de retornar `reviewed_at`. O campo `explanation` contém somente o texto publicado ou uma string vazia. Autoria, evidências privadas e histórico administrativo ficam fora da resposta.
 
 Enquanto houver uma tentativa de simulado sem `end_date` para a conta, a lista e o detalhe retornam HTTP 403. O encerramento libera a consulta se não houver outra tentativa aberta. Os filtros por histórico de estudo ainda não estão disponíveis.
+
+### Correção compartilhada de respostas
+
+O serviço interno `apps.questions.grading` atende ao estudo e aos simulados. `AnswerKey.from_question(question)` valida a elegibilidade e captura os IDs das alternativas e das respostas corretas em memória. O gabarito é interno e não deve ser serializado para o estudante antes da correção. Use `prefetch_related("alternatives")` ao preparar várias questões.
+
+```python
+from apps.questions.grading import AnswerKey
+
+key = AnswerKey.from_question(question)
+outcome = key.grade(selected_alternatives)
+```
+
+Passe uma lista de IDs inteiros positivos, distintos e pertencentes à questão. Resposta única e verdadeiro/falso exigem uma seleção. Em múltipla escolha, uma seleção parcial ou com itens extras é incorreta. A ordem não importa. Uma entrada inválida levanta `django.core.exceptions.ValidationError`.
+
+No estudo, a seleção vazia é inválida. No encerramento de um simulado, use `key.grade(selected_alternatives, allow_blank=True)` para distinguir `unanswered` de `incorrect`. O método `outcome.points(weight)` recebe o peso em `Decimal` da configuração da prova. Só `correct` recebe o valor integral.
+
+O serviço não grava tentativas nem altera as rotas de simulados legadas. A persistência do conteúdo avaliado e a integração com as APIs pertencem às próximas etapas.
