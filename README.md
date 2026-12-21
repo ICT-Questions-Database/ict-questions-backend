@@ -494,5 +494,32 @@ entrada de `blocks` informa `question_type`, `required` (quantidade exigida),
 não reserva questões e não considera tentativas em andamento. A geração
 confere a disponibilidade novamente antes de salvar a prova.
 
-A geração ainda é interna. As rotas legadas de tentativas e questões continuam
-restritas aos registros antigos e não permitem acessar as provas geradas.
+### Execução de simulados
+
+Aplique as migrations antes de iniciar. As rotas abaixo exigem autenticação.
+Envie os corpos de requisição como JSON.
+
+| Método e rota | Uso |
+|---|---|
+| `POST /api/v1/exams/` | Iniciar com `{"track":"cloud","level":"hcia"}`. Retorna 201, identificador, track, nível, início e prazo absoluto. |
+| `GET /api/v1/exams/current/` | Retomar a tentativa vigente. Retorna 404 se não houver prova em andamento. |
+| `GET /api/v1/exams/{exam_id}/questions/` | Obter os itens ordenados, as alternativas embaralhadas e o progresso salvo. |
+| `PUT /api/v1/exams/{exam_id}/questions/{item_id}/answer/` | Substituir a resposta com `{"selected_alternatives":[12]}`. Uma lista vazia limpa a resposta. |
+| `PATCH /api/v1/exams/{exam_id}/questions/{item_id}/flag/` | Marcar uma dúvida com `{"flagged":true}` ou desmarcar com `false`. |
+
+Use o `id` do item da prova como `item_id` e os IDs de suas alternativas
+na resposta. Salvar uma resposta preserva a marcação e vice-versa. As duas
+operações retornam o item atualizado sem resultado parcial. O servidor rejeita
+seleções inválidas com 400 e retorna 404 para itens de outra prova ou usuário.
+
+O início retorna 422 com as quantidades por bloco se faltar alguma questão e
+409 se já existir uma tentativa aberta. A rota legada de início compartilha o
+mesmo bloqueio. Tentativas legadas abertas devem ser encerradas pela rota legada.
+
+Durante a prova, ficam bloqueados consulta, estudo, histórico detalhado de estudo,
+submissões próprias, evidências, alternativas e revisão administrativa que
+possam revelar soluções. No prazo ou depois dele, o servidor recusa alterações
+com 409 enquanto a tentativa ainda estiver aberta e libera o acesso às soluções.
+Um novo início bem-sucedido encerra e corrige a tentativa vencida usando o prazo
+original. Finalização manual, abandono e processamento automático em segundo
+plano ainda estão em desenvolvimento.

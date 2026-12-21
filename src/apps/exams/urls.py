@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .execution_views import CurrentExam, ExamAnswer, ExamFlag, ExamItems, StartExam
 from .views import (
     ExamAttemptViewSet,
     ExamAvailabilityView,
@@ -8,6 +9,11 @@ from .views import (
 )
 
 urlpatterns = [
+    path("", StartExam.as_view(), name="exam-start"),
+    path("current/", CurrentExam.as_view(), name="exam-current"),
+    path("<int:exam_id>/questions/", ExamItems.as_view(), name="exam-items"),
+    path("<int:exam_id>/questions/<int:item_id>/answer/", ExamAnswer.as_view(), name="exam-answer"),
+    path("<int:exam_id>/questions/<int:item_id>/flag/", ExamFlag.as_view(), name="exam-flag"),
     path("availability/", ExamAvailabilityView.as_view(), name="exam-availability"),
     path("configurations/", ExamConfigurationListView.as_view(), name="examconfiguration-list"),
     # ExamAttempt
