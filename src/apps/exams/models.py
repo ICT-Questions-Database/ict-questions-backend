@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.db import models
 from django.db.models import (
     CASCADE,
     CharField,
@@ -10,7 +11,7 @@ from django.db.models import (
 )
 
 from apps.questions.models import Question
-from utils.enums import Level, Track
+from utils.enums import Level, QuestionType, Track
 
 
 class ExamAttempt(Model):
@@ -33,3 +34,66 @@ class ExamQuestion(Model):
 
     class Meta:
         db_table = "exam_questions"
+
+
+EXAM_LEVEL_CHOICES = [(item.value, item.label) for item in (Level.HCIA, Level.HCIP)]
+
+
+class ExamConfiguration(Model):
+    track = CharField(max_length=50, choices=Track.choices)
+    level = CharField(max_length=4, choices=EXAM_LEVEL_CHOICES)
+    version = models.PositiveIntegerField(default=1)
+    is_active = models.BooleanField(default=False)
+    duration_minutes = models.PositiveIntegerField()
+    passing_score = models.DecimalField(max_digits=6, decimal_places=2)
+
+    class Meta:
+        ordering = ["track", "level", "version"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["track", "level", "version"], name="unique_exam_version"
+            ),
+            models.UniqueConstraint(
+                fields=["track", "level"],
+                condition=models.Q(is_active=True),
+                name="unique_active_exam",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    track__in=Track.values,
+                    level__in=[Level.HCIA, Level.HCIP],
+                    version__gt=0,
+                    duration_minutes__gt=0,
+                    passing_score__gt=0,
+                    passing_score__lte=1000,
+                ),
+                name="valid_exam_configuration",
+            ),
+        ]
+
+
+class ExamQuestionRule(Model):
+    configuration = ForeignKey(ExamConfiguration, related_name="rules", on_delete=CASCADE)
+    question_type = CharField(max_length=20, choices=QuestionType.choices)
+    quantity = models.PositiveIntegerField()
+    points = models.DecimalField(max_digits=6, decimal_places=2)
+
+    class Meta:
+        ordering = [
+            models.Case(
+                models.When(question_type=QuestionType.SINGLE_ANSWER, then=0),
+                models.When(question_type=QuestionType.MULTIPLE_ANSWER, then=1),
+                default=2,
+            )
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["configuration", "question_type"], name="unique_exam_rule"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    question_type__in=QuestionType.values, quantity__gt=0, points__gt=0
+                ),
+                name="valid_exam_rule",
+            ),
+        ]
