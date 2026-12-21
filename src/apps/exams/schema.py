@@ -14,7 +14,8 @@ exam_attempt_schema = extend_schema_view(
         description="Creates an exam instance to be completed.",
     ),
     finish_exam=extend_schema(
-        summary="Updates an exam instance",
+        summary="Close a legacy exam without changing its grade",
+        request=None,
         description="Only the owner can finish an attempt.",
     ),
 )
