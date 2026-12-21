@@ -1,12 +1,21 @@
+from drf_spectacular.utils import extend_schema
 from rest_framework.decorators import action
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
+from rest_framework.views import APIView
 from rest_framework.viewsets import ModelViewSet
 
+from .generation import exam_availability
 from .models import ExamAttempt, ExamConfiguration, ExamQuestion
 from .schema import exam_attempt_schema, exam_question_schema
-from .serializers import ExamAttemptSerializer, ExamConfigurationSerializer, ExamQuestionSerializer
+from .serializers import (
+    ExamAttemptSerializer,
+    ExamAvailabilitySerializer,
+    ExamConfigurationSerializer,
+    ExamQuestionSerializer,
+    ExamSelectionSerializer,
+)
 from .services import finish_exam_attempt
 
 
@@ -19,7 +28,9 @@ class ExamAttemptViewSet(ModelViewSet):
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return self.queryset.none()
-        return ExamAttempt.objects.filter(user=self.request.user)
+        return ExamAttempt.objects.filter(
+            user=self.request.user, configuration_snapshot__isnull=True
+        )
 
     @action(detail=False, methods=["post"])
     def start_exam(self, request):
@@ -52,7 +63,9 @@ class ExamQuestionViewSet(ModelViewSet):
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return self.queryset.none()
-        return self.queryset.filter(exam_attempt__user=self.request.user)
+        return self.queryset.filter(
+            exam_attempt__user=self.request.user, exam_attempt__configuration_snapshot__isnull=True
+        )
 
     def get_permissions(self):
         if self.action == "create":
@@ -66,3 +79,14 @@ class ExamConfigurationListView(ListAPIView):
     queryset = ExamConfiguration.objects.filter(is_active=True).prefetch_related("rules")
     serializer_class = ExamConfigurationSerializer
     pagination_class = None
+
+
+class ExamAvailabilityView(APIView):
+    @extend_schema(
+        parameters=[ExamSelectionSerializer], responses={200: ExamAvailabilitySerializer}
+    )
+    def get(self, request):
+        """Verifica se o banco tem questões suficientes para cada bloco."""
+        selection = ExamSelectionSerializer(data=request.query_params)
+        selection.is_valid(raise_exception=True)
+        return Response(exam_availability(**selection.validated_data))

@@ -1,7 +1,16 @@
+from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.serializers import CharField, ModelSerializer
 
-from .models import ExamAttempt, ExamConfiguration, ExamQuestion, ExamQuestionRule
+from utils.enums import QuestionType, Track
+
+from .models import (
+    EXAM_LEVEL_CHOICES,
+    ExamAttempt,
+    ExamConfiguration,
+    ExamQuestion,
+    ExamQuestionRule,
+)
 
 
 class ExamAttemptSerializer(ModelSerializer):
@@ -27,13 +36,16 @@ class ExamAttemptSerializer(ModelSerializer):
 
 class ExamQuestionSerializer(ModelSerializer):
     def validate_exam_attempt(self, attempt):
-        if attempt.user_id != self.context["request"].user.pk:
+        if (
+            attempt.configuration_snapshot is not None
+            or attempt.user_id != self.context["request"].user.pk
+        ):
             raise PermissionDenied()
         return attempt
 
     class Meta:
         model = ExamQuestion
-        fields = "__all__"
+        fields = ["id", "exam_attempt", "question"]
 
 
 class ExamQuestionRuleSerializer(ModelSerializer):
@@ -48,3 +60,20 @@ class ExamConfigurationSerializer(ModelSerializer):
     class Meta:
         model = ExamConfiguration
         fields = ["track", "level", "version", "duration_minutes", "passing_score", "rules"]
+
+
+class ExamSelectionSerializer(serializers.Serializer):
+    track = serializers.ChoiceField(choices=Track.choices)
+    level = serializers.ChoiceField(choices=EXAM_LEVEL_CHOICES)
+
+
+class BlockAvailabilitySerializer(serializers.Serializer):
+    question_type = serializers.ChoiceField(choices=QuestionType.choices)
+    required = serializers.IntegerField()
+    available = serializers.IntegerField()
+    missing = serializers.IntegerField()
+
+
+class ExamAvailabilitySerializer(serializers.Serializer):
+    can_start = serializers.BooleanField()
+    blocks = BlockAvailabilitySerializer(many=True)

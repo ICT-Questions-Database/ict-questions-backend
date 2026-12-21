@@ -483,5 +483,16 @@ As pontuações são strings decimais.
 | HCIP | 120 | 63 × 6,4 | 50 × 7,2 | 37 × 6,4 |
 
 Os dois níveis têm 1.000 pontos e aprovação a partir de 600. A distribuição
-do HCIP é provisória. A listagem descreve o formato da prova. A disponibilidade
-de questões no banco ainda será verificada na etapa de geração.
+do HCIP é provisória.
+
+### Disponibilidade do banco
+
+Use `GET /api/v1/exams/availability/?track=cloud&level=hcia` com autenticação.
+O campo `can_start` indica se há questões suficientes nos três blocos. Cada
+entrada de `blocks` informa `question_type`, `required` (quantidade exigida),
+`available` (total elegível) e `missing` (quantidade faltante). A consulta
+não reserva questões e não considera tentativas em andamento. A geração
+confere a disponibilidade novamente antes de salvar a prova.
+
+A geração ainda é interna. As rotas legadas de tentativas e questões continuam
+restritas aos registros antigos e não permitem acessar as provas geradas.
