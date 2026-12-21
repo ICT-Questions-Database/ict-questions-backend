@@ -13,14 +13,20 @@ from utils.enums import QuestionType, Status
 class GradingTests(TestCase):
     def question(self, kind=QuestionType.SINGLE_ANSWER, correct=(1,)):
         question = Question.objects.create(
-            track="cloud", level="hcia", text="Question", question_type=kind,
-            has_answer_key=True, status=Status.APPROVED,
+            track="cloud",
+            level="hcia",
+            text="Question",
+            question_type=kind,
+            has_answer_key=True,
+            status=Status.APPROVED,
         )
         texts = ["False", "True"] if kind == QuestionType.TRUE_FALSE else list("ABCD")
         ids = []
         for position, text in enumerate(texts, 1):
             item = question.alternatives.create(
-                text=text, position=position, is_correct=position in correct,
+                text=text,
+                position=position,
+                is_correct=position in correct,
                 explanation="Published" if position in correct else "",
                 explanation_at=timezone.now() if position in correct else None,
             )
@@ -42,15 +48,29 @@ class GradingTests(TestCase):
             key = AnswerKey.from_question(question)
             for size in range(1, 5):
                 for selected in combinations(ids, size):
-                    expected = Outcome.CORRECT if list(selected) == ids[:count] else Outcome.INCORRECT
+                    expected = (
+                        Outcome.CORRECT if list(selected) == ids[:count] else Outcome.INCORRECT
+                    )
                     self.assertEqual(key.grade(list(reversed(selected))), expected)
 
     def test_invalid_selections_do_not_count_as_wrong_answers(self):
         question, ids = self.question(QuestionType.MULTIPLE_ANSWER, (1, 2))
         _, others = self.question()
         key = AnswerKey.from_question(question)
-        for data in (None, "1", {}, 1, [True], [0], [-1], [1.0], ["1"], [[]],
-                     [ids[0], ids[0]], [ids[0], others[0]]):
+        for data in (
+            None,
+            "1",
+            {},
+            1,
+            [True],
+            [0],
+            [-1],
+            [1.0],
+            ["1"],
+            [[]],
+            [ids[0], ids[0]],
+            [ids[0], others[0]],
+        ):
             with self.subTest(data=data), self.assertRaises(ValidationError):
                 key.grade(data, allow_blank=True)
 

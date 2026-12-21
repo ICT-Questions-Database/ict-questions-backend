@@ -8,6 +8,7 @@ from apps.exams.models import ExamAttempt
 from apps.questions.models import Question
 from apps.questions.versions import publish_locked
 from apps.users.models import User, UserAnswers
+
 from .models import StudyAttempt
 
 
@@ -24,24 +25,37 @@ class StudyQuestionTests(APITestCase):
 
     def create(self, kind="true_false", track="network", level="hcia"):
         question = Question.objects.create(
-            text="TCP?", track=track, level=level, status="approved", question_type=kind, has_answer_key=True,
+            text="TCP?",
+            track=track,
+            level=level,
+            status="approved",
+            question_type=kind,
+            has_answer_key=True,
         )
         labels = ["True", "False"] if kind == "true_false" else ["Linux A", "Linux B", "C", "D"]
         for position, label in enumerate(labels, 1):
             correct = position == 1 or (kind == "multiple_answer" and position == 2)
             question.alternatives.create(
-                text=label, position=position, is_correct=correct,
-                explanation="Published" if correct else "", explanation_at=timezone.now() if correct else None,
+                text=label,
+                position=position,
+                is_correct=correct,
+                explanation="Published" if correct else "",
+                explanation_at=timezone.now() if correct else None,
             )
         publish_locked(question)
         return question
 
     def submit(self, item, **extra):
-        return self.client.post(self.answer, {"version": 1, "selected_alternatives": [item.pk], **extra}, format="json")
+        return self.client.post(
+            self.answer, {"version": 1, "selected_alternatives": [item.pk], **extra}, format="json"
+        )
 
     def test_hidden_until_confirmed_and_hidden_on_retry(self):
         detail = self.client.get(self.detail).data
-        self.assertEqual(set(detail), {"id", "version", "text", "level", "track", "question_type", "alternatives"})
+        self.assertEqual(
+            set(detail),
+            {"id", "version", "text", "level", "track", "question_type", "alternatives"},
+        )
         self.assertEqual(set(detail["alternatives"][0]), {"id", "text", "position"})
         self.assertEqual(self.client.get(self.url).data["results"], [detail])
         self.assertFalse(StudyAttempt.objects.exists())
@@ -57,12 +71,21 @@ class StudyQuestionTests(APITestCase):
 
         def check(answered, incorrect):
             for url in urls:
-                for state, count in [("answered", answered), ("unanswered", 1 - answered), ("incorrect", incorrect)]:
-                    self.assertEqual(self.client.get(url, {"answer_status": state}).data["count"], count)
+                for state, count in [
+                    ("answered", answered),
+                    ("unanswered", 1 - answered),
+                    ("incorrect", incorrect),
+                ]:
+                    self.assertEqual(
+                        self.client.get(url, {"answer_status": state}).data["count"], count
+                    )
 
-        exam = ExamAttempt.objects.create(user=self.student, track="network", level="hcia", grade=0,
-                                          end_date=timezone.now())
-        UserAnswers.objects.create(user=self.student, exam_attempt=exam, question=self.question, alternative=self.second)
+        exam = ExamAttempt.objects.create(
+            user=self.student, track="network", level="hcia", grade=0, end_date=timezone.now()
+        )
+        UserAnswers.objects.create(
+            user=self.student, exam_attempt=exam, question=self.question, alternative=self.second
+        )
         check(0, 0)
         self.submit(self.second)
         check(1, 1)
@@ -94,14 +117,21 @@ class StudyQuestionTests(APITestCase):
         self.assertEqual(result["count"], 1)
         self.assertEqual(result["results"][0]["id"], valid.pk)
         for question in (self.question, invalid, pending, missing, broken):
-            self.assertEqual(self.client.get(reverse("study-question-detail", args=[question.pk])).status_code, 404)
+            self.assertEqual(
+                self.client.get(reverse("study-question-detail", args=[question.pk])).status_code,
+                404,
+            )
 
     def test_search_filters_and_stable_ordering(self):
         a = self.create("single_answer", "cloud")
         b = self.create("multiple_answer", "computing", "hcip")
         Question.objects.filter(pk=a.pk).update(created_at=timezone.now() - timedelta(days=1))
-        params = {"search": "linux", "track": ["cloud", "computing"], "level": ["hcia", "hcip"],
-                  "question_type": ["single_answer", "multiple_answer"]}
+        params = {
+            "search": "linux",
+            "track": ["cloud", "computing"],
+            "level": ["hcia", "hcip"],
+            "question_type": ["single_answer", "multiple_answer"],
+        }
         with self.assertNumQueries(3):
             result = self.client.get(self.url, params).data
         self.assertEqual([q["id"] for q in result["results"]], [a.pk, b.pk])
@@ -109,7 +139,10 @@ class StudyQuestionTests(APITestCase):
         self.assertEqual([q["id"] for q in result["results"]], [b.pk, a.pk])
         params.update(ordering="random", seed="round1")
         ordered = self.client.get(self.url, params).data["results"]
-        pages = [self.client.get(self.url, dict(params, page_size=1, page=p)).data["results"][0] for p in (1, 2)]
+        pages = [
+            self.client.get(self.url, dict(params, page_size=1, page=p)).data["results"][0]
+            for p in (1, 2)
+        ]
         self.assertEqual(ordered, pages)
         self.assertEqual({q["id"] for q in pages}, {a.pk, b.pk})
         self.assertEqual(self.client.get(self.url, {"ordering": "invalid"}).status_code, 400)
@@ -144,7 +177,9 @@ class StudyQuestionTests(APITestCase):
         self.assertEqual(detail["text"], self.question.text)
         self.assertEqual(detail["alternatives"][0]["text"], self.first.text)
         with self.assertNumQueries(2):
-            consultation = self.client.get(reverse("questions-detail", args=[self.question.pk])).data
+            consultation = self.client.get(
+                reverse("questions-detail", args=[self.question.pk])
+            ).data
         self.assertEqual(consultation["text"], self.question.text)
         self.assertEqual(consultation["alternatives"][0]["text"], self.first.text)
         self.assertTrue(self.submit(self.first, version=detail["version"]).data["is_correct"])
@@ -158,10 +193,12 @@ class StudyQuestionTests(APITestCase):
         self.assertFalse(StudyAttempt.objects.exists())
 
     def test_current_version_must_belong_to_question(self):
-        from django.db import connection, IntegrityError, transaction
+        from django.db import IntegrityError, connection, transaction
 
         other = self.create()
         if connection.vendor == "postgresql":
             with self.assertRaises(IntegrityError), transaction.atomic():
-                Question.objects.filter(pk=self.question.pk).update(current_version=other.current_version)
+                Question.objects.filter(pk=self.question.pk).update(
+                    current_version=other.current_version
+                )
         self.assertEqual(self.client.get(self.detail).status_code, 200)

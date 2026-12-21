@@ -10,6 +10,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.users.models import User
+
 from .tasks import schedule_verification, send_verification_email
 
 
@@ -81,7 +82,10 @@ class EmailVerificationTests(APITestCase):
         first = self.send()
         send_verification_email.run(self.user.pk)
         self.assertEqual(len(mail.outbox), 1)
-        with patch("apps.authentication.tasks.timezone.now", return_value=timezone.now() + timedelta(minutes=2)):
+        with patch(
+            "apps.authentication.tasks.timezone.now",
+            return_value=timezone.now() + timedelta(minutes=2),
+        ):
             second = self.send()
         self.assertEqual(len(mail.outbox), 2)
         self.assertEqual(self.confirm(first).status_code, 400)
@@ -94,7 +98,12 @@ class EmailVerificationTests(APITestCase):
         with self.captureOnCommitCallbacks(execute=True):
             responses = [
                 self.client.post(self.resend, {"email": email})
-                for email in (self.email, "missing@example.com", "active@example.com", "verified@example.com")
+                for email in (
+                    self.email,
+                    "missing@example.com",
+                    "active@example.com",
+                    "verified@example.com",
+                )
             ]
         for response in responses:
             self.assertEqual(response.status_code, 202)

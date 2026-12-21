@@ -7,6 +7,7 @@ from apps.questions.models import Question
 from apps.questions.versions import publish_locked
 from apps.users.models import User
 from utils.enums import Status
+
 from .models import StudyAttempt
 
 
@@ -16,24 +17,38 @@ class StudyAttemptTests(APITestCase):
         self.other = User.objects.create_superuser(email="other@example.org")
         self.client.force_authenticate(self.student)
         self.question = Question.objects.create(
-            text="TCP is connection-oriented.", track="network", level="hcia",
-            question_type="true_false", has_answer_key=True, status=Status.APPROVED,
-            submitted_by=self.other, reviewed_by=self.other,
+            text="TCP is connection-oriented.",
+            track="network",
+            level="hcia",
+            question_type="true_false",
+            has_answer_key=True,
+            status=Status.APPROVED,
+            submitted_by=self.other,
+            reviewed_by=self.other,
         )
         self.correct = self.question.alternatives.create(
-            text="True", position=1, is_correct=True, explanation="Published",
-            explanation_at=timezone.now(), explanation_by=self.other,
+            text="True",
+            position=1,
+            is_correct=True,
+            explanation="Published",
+            explanation_at=timezone.now(),
+            explanation_by=self.other,
         )
         self.correct.sources.create(source="https://example.org/private")
         self.wrong = self.question.alternatives.create(
-            text="False", position=2, is_correct=False, explanation="Draft",
+            text="False",
+            position=2,
+            is_correct=False,
+            explanation="Draft",
         )
         publish_locked(self.question)
         self.url = reverse("study-answer", args=[self.question.pk])
         self.history = reverse("study-attempt-list")
 
     def answer(self, selection, **extra):
-        return self.client.post(self.url, {"version": 1, "selected_alternatives": selection, **extra}, format="json")
+        return self.client.post(
+            self.url, {"version": 1, "selected_alternatives": selection, **extra}, format="json"
+        )
 
     def record(self):
         result = self.answer([self.wrong.pk], user=self.other.pk, is_correct=True, snapshot={})
@@ -80,13 +95,22 @@ class StudyAttemptTests(APITestCase):
         self.assertFalse(StudyAttempt.objects.exists())
 
     def test_ineligible_questions_do_not_disclose_solution(self):
-        for state, has_key in ((Status.PENDING, True), (Status.APPROVED, False), (Status.APPROVED, True)):
+        for state, has_key in (
+            (Status.PENDING, True),
+            (Status.APPROVED, False),
+            (Status.APPROVED, True),
+        ):
             Question.objects.update(status=state, has_answer_key=has_key)
             if state == Status.APPROVED and has_key:
                 self.question.alternatives.update(explanation_at=None)
             self.question.refresh_from_db()
             publish_locked(self.question)
-            self.assertEqual(self.answer([self.correct.pk], version=self.question.current_version.version).status_code, 404)
+            self.assertEqual(
+                self.answer(
+                    [self.correct.pk], version=self.question.current_version.version
+                ).status_code,
+                404,
+            )
         self.assertFalse(StudyAttempt.objects.exists())
 
     def test_history_is_read_only_and_private_even_for_staff(self):
@@ -120,11 +144,15 @@ class StudyAttemptTests(APITestCase):
         self.client.force_authenticate(self.other)
         self.assertEqual(self.answer([self.correct.pk]).status_code, 201)
         self.assertEqual(self.question.versions.count(), 1)
-        self.assertEqual(StudyAttempt.objects.values("question_version_id").distinct().order_by().count(), 1)
+        self.assertEqual(
+            StudyAttempt.objects.values("question_version_id").distinct().order_by().count(), 1
+        )
         review = reverse("review-questions-detail", args=[self.question.pk])
         self.assertEqual(self.client.patch(review, {"level": "hcip"}).status_code, 200)
         self.assertEqual(self.question.versions.count(), 2)
-        self.assertEqual(self.answer([self.correct.pk], version=2).data["snapshot"]["level"], "hcip")
+        self.assertEqual(
+            self.answer([self.correct.pk], version=2).data["snapshot"]["level"], "hcip"
+        )
         self.client.force_authenticate(self.student)
         self.assertEqual(self.client.get(detail).data["snapshot"]["level"], "hcia")
         self.assertEqual(self.question.versions.count(), 2)
@@ -140,11 +168,14 @@ class StudyAttemptTests(APITestCase):
         self.assertEqual(self.question.versions.count(), 1)
         self.assertEqual(self.client.put(url, {"explanation": "Revised"}).status_code, 200)
         self.assertEqual(self.question.versions.count(), 2)
-        self.assertEqual(self.question.versions.get(version=2).content["alternatives"][0]["explanation"], "Revised")
+        self.assertEqual(
+            self.question.versions.get(version=2).content["alternatives"][0]["explanation"],
+            "Revised",
+        )
 
     def test_version_is_immutable(self):
         from django.core.exceptions import ValidationError
-        from django.db import connection, DatabaseError, transaction
+        from django.db import DatabaseError, connection, transaction
 
         version = self.question.versions.get()
         version.content = {}

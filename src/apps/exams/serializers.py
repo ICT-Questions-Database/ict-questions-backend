@@ -1,6 +1,8 @@
-from rest_framework.serializers import ModelSerializer, CharField
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.serializers import CharField, ModelSerializer
+
 from .models import ExamAttempt, ExamQuestion
+
 
 class ExamAttemptSerializer(ModelSerializer):
     track_display = CharField(source="get_track_display", read_only=True)

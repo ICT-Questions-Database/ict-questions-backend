@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from utils.enums import Level, QuestionType, Track
+
 from .models import StudyAttempt
 
 
@@ -14,7 +15,9 @@ class PositiveIntegerField(serializers.IntegerField):
 class StudyAnswerSerializer(serializers.Serializer):
     version = PositiveIntegerField(min_value=1)
     selected_alternatives = serializers.ListField(
-        child=PositiveIntegerField(min_value=1), allow_empty=False, max_length=4,
+        child=PositiveIntegerField(min_value=1),
+        allow_empty=False,
+        max_length=4,
     )
 
 
@@ -40,7 +43,14 @@ class StudyAttemptSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = StudyAttempt
-        fields = ["id", "question", "answered_at", "is_correct", "selected_alternatives", "snapshot"]
+        fields = [
+            "id",
+            "question",
+            "answered_at",
+            "is_correct",
+            "selected_alternatives",
+            "snapshot",
+        ]
         read_only_fields = fields
 
 
@@ -59,9 +69,12 @@ class StudyQuestionSerializer(serializers.Serializer):
     question_type = serializers.ChoiceField(choices=QuestionType.choices)
     alternatives = StudyOptionSerializer(many=True)
 
-
     def to_representation(self, instance):
         version = instance.current_version
-        return super().to_representation({
-            **version.content, "id": instance.pk, "version": version.version,
-        })
+        return super().to_representation(
+            {
+                **version.content,
+                "id": instance.pk,
+                "version": version.version,
+            }
+        )

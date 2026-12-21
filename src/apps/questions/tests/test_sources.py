@@ -1,13 +1,14 @@
 from io import BytesIO
 
+from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from PIL import Image
-from utils.enums import Level, Status, Track
-from django.contrib.auth import get_user_model
-from rest_framework.test import APITestCase
 from rest_framework import status
-from apps.questions.models import Question, Alternative, CorrectAnswersSources
+from rest_framework.test import APITestCase
+
+from apps.questions.models import Alternative, CorrectAnswersSources, Question
+from utils.enums import Level, Status, Track
 
 User = get_user_model()
 
@@ -31,14 +32,11 @@ class CorrectAnswersSourcesViewSetTests(APITestCase):
         )
 
         self.alternative = Alternative.objects.create(
-            question=self.question,
-            text="Alt 1",
-            is_correct=True
+            question=self.question, text="Alt 1", is_correct=True
         )
 
         self.source = CorrectAnswersSources.objects.create(
-            alternative=self.alternative,
-            source="http://example.com"
+            alternative=self.alternative, source="http://example.com"
         )
 
         self.staff = User.objects.create_user(
@@ -81,17 +79,24 @@ class CorrectAnswersSourcesViewSetTests(APITestCase):
         for method, func in actions.items():
             with self.subTest(method=method):
                 res = func()
-                expected = status.HTTP_403_FORBIDDEN if method == "POST" else status.HTTP_404_NOT_FOUND
+                expected = (
+                    status.HTTP_403_FORBIDDEN if method == "POST" else status.HTTP_404_NOT_FOUND
+                )
                 self.assertEqual(res.status_code, expected)
-
 
     def test_staff_can_write_sources(self):
         self.client.force_authenticate(user=self.staff)
 
         actions = {
-            "POST": (lambda: self.client.post(self.list_url, self.payload), status.HTTP_201_CREATED),
+            "POST": (
+                lambda: self.client.post(self.list_url, self.payload),
+                status.HTTP_201_CREATED,
+            ),
             "PUT": (lambda: self.client.put(self.detail_url, self.payload), status.HTTP_200_OK),
-            "PATCH": (lambda: self.client.patch(self.detail_url, {"source": "https://patched.com"}), status.HTTP_200_OK),
+            "PATCH": (
+                lambda: self.client.patch(self.detail_url, {"source": "https://patched.com"}),
+                status.HTTP_200_OK,
+            ),
             "DELETE": (lambda: self.client.delete(self.detail_url), status.HTTP_204_NO_CONTENT),
         }
 
@@ -125,9 +130,13 @@ class CorrectAnswersSourcesViewSetTests(APITestCase):
         self.make_pending()
         for fmt, mime in (("PNG", "image/png"), ("JPEG", "image/jpeg"), ("WEBP", "image/webp")):
             with self.subTest(fmt=fmt):
-                response = self.client.post(self.list_url, {
-                    "alternative": self.alternative.pk, "image": self.upload(fmt),
-                })
+                response = self.client.post(
+                    self.list_url,
+                    {
+                        "alternative": self.alternative.pk,
+                        "image": self.upload(fmt),
+                    },
+                )
                 self.assertEqual(response.status_code, 201, response.data)
                 self.assertNotIn("image", response.data)
                 self.assertEqual(response.data["image_type"], mime)
@@ -154,7 +163,9 @@ class CorrectAnswersSourcesViewSetTests(APITestCase):
     def test_invalid_evidence(self):
         self.make_pending()
         for payload in (
-            {}, {"source": "ftp://example.com/file"}, {"source": "invalid"},
+            {},
+            {"source": "ftp://example.com/file"},
+            {"source": "invalid"},
             {"image": SimpleUploadedFile("fake.jpg", b"invalid", "image/jpeg")},
             {"image": self.upload(), "source": "https://example.com"},
             {"image": SimpleUploadedFile("large.png", b"x" * (5 * 1024 * 1024 + 1))},
@@ -165,9 +176,14 @@ class CorrectAnswersSourcesViewSetTests(APITestCase):
 
     def test_only_staff_can_validate_and_replacement_resets_review(self):
         self.make_pending()
-        res = self.client.post(self.list_url, {
-            **self.payload, "status": "validated", "submitted_by": self.staff.pk,
-        })
+        res = self.client.post(
+            self.list_url,
+            {
+                **self.payload,
+                "status": "validated",
+                "submitted_by": self.staff.pk,
+            },
+        )
         self.assertEqual(res.status_code, 201)
         evidence = CorrectAnswersSources.objects.get(pk=res.data["id"])
         self.assertEqual(evidence.submitted_by, self.user)
@@ -210,14 +226,18 @@ class CorrectAnswersSourcesViewSetTests(APITestCase):
         self.question.save()
         for position in range(2, 5):
             Alternative.objects.create(
-                question=self.question, position=position, text=f"Alt {position}",
+                question=self.question,
+                position=position,
+                text=f"Alt {position}",
                 is_correct=position == 2,
             )
         self.auth_as(self.staff)
         for item in self.question.alternatives.filter(is_correct=True):
             self.assertFalse(self.question.is_eligible_for_study())
             url = reverse("alternatives-explanation", args=[item.pk])
-            self.assertEqual(self.client.put(url, {"explanation": "Reviewed text"}).status_code, 200)
+            self.assertEqual(
+                self.client.put(url, {"explanation": "Reviewed text"}).status_code, 200
+            )
         self.assertTrue(self.question.is_eligible_for_study())
         self.assertEqual(self.client.put(url, {"explanation": ""}).status_code, 200)
         self.assertFalse(self.question.is_eligible_for_study())

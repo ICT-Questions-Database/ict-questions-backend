@@ -1,11 +1,12 @@
 from rest_framework.decorators import action
+from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
-from rest_framework.permissions import IsAdminUser
+
 from .models import ExamAttempt, ExamQuestion
+from .schema import exam_attempt_schema, exam_question_schema
 from .serializers import ExamAttemptSerializer, ExamQuestionSerializer
 from .services import finish_exam_attempt
-from .schema import exam_attempt_schema, exam_question_schema
 
 
 @exam_attempt_schema
@@ -27,9 +28,7 @@ class ExamAttemptViewSet(ModelViewSet):
         track = request.data.get("track")
         level = request.data.get("level")
 
-        attempt = ExamAttempt.objects.create(
-            user=request.user, track=track, level=level, grade=0.0
-        )
+        attempt = ExamAttempt.objects.create(user=request.user, track=track, level=level, grade=0.0)
         serializer = self.get_serializer(attempt)
         return Response(serializer.data)
 

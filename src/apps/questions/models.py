@@ -1,27 +1,30 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.utils import timezone
-
 from django.db.models import (
-    Model,
-    TextChoices,
+    CASCADE,
+    PROTECT,
+    SET_NULL,
+    BinaryField,
+    BooleanField,
+    CharField,
     CheckConstraint,
-    Q,
-    UniqueConstraint,
-    PositiveSmallIntegerField,
-    JSONField, PositiveIntegerField, PROTECT,
-    ForeignKey,
     DateTimeField,
     DecimalField,
-    CharField,
+    ForeignKey,
+    JSONField,
+    Model,
+    PositiveIntegerField,
+    PositiveSmallIntegerField,
+    Q,
+    TextChoices,
     TextField,
+    UniqueConstraint,
     URLField,
-    BooleanField,
-    BinaryField,
-    SET_NULL,
-    CASCADE,
 )
+from django.utils import timezone
+
 from utils.enums import Level, QuestionType, SourceStatus, Status, Track
+
 from .validation import validate_alternatives
 
 
@@ -30,30 +33,50 @@ class Question(Model):
     AUTHOR_EDITABLE = (Status.PENDING, *CORRECTABLE)
 
     current_version = ForeignKey(
-        "QuestionVersion", on_delete=PROTECT, related_name="+", null=True, editable=False,
+        "QuestionVersion",
+        on_delete=PROTECT,
+        related_name="+",
+        null=True,
+        editable=False,
     )
-    import_key = CharField(max_length=129, null=True, unique=True, editable=False)
-    submitted_by = ForeignKey(settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, blank=True, related_name="user")
-    reviewed_by = ForeignKey(settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, blank=True, related_name="reviewer")
+    import_key = CharField(max_length=129, null=True, unique=True, editable=False)  # noqa: DJ001
+    submitted_by = ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, blank=True, related_name="user"
+    )
+    reviewed_by = ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, blank=True, related_name="reviewer"
+    )
 
     text = TextField()
     track = CharField(max_length=16, choices=Track.choices)
     level = CharField(max_length=4, choices=Level.choices)
     status = CharField(choices=Status.choices, default=Status.PENDING)
     weight = DecimalField(max_digits=6, decimal_places=2, default=1)
-    feedback = TextField(blank=True, null=True)
+    feedback = TextField(blank=True, null=True)  # noqa: DJ001
     has_answer_key = BooleanField()
     question_type = CharField(max_length=16, choices=QuestionType.choices)
-    
+
     created_at = DateTimeField(auto_now_add=True)
     reviewed_at = DateTimeField(blank=True, null=True)
     updated_at = DateTimeField(auto_now=True)
 
+    class Meta:
+        db_table = "questions"
+        constraints = [
+            CheckConstraint(
+                condition=Q(question_type__in=QuestionType.values),
+                name="valid_question_type",
+            ),
+        ]
+
     def log_staff_edit(self, actor, fields):
         if actor.is_staff and fields:
             self.reviews.create(
-                actor=actor, action=QuestionReview.Action.EDIT, created_at=timezone.now(),
-                previous_status=self.status, new_status=self.status,
+                actor=actor,
+                action=QuestionReview.Action.EDIT,
+                created_at=timezone.now(),
+                previous_status=self.status,
+                new_status=self.status,
                 changed_fields=", ".join(sorted(fields)),
             )
 
@@ -66,7 +89,8 @@ class Question(Model):
         validate_alternatives(self.question_type, self.has_answer_key, items)
         if any(
             not item.explanation.strip() or not item.explanation_at
-            for item in items if item.is_correct
+            for item in items
+            if item.is_correct
         ):
             raise ValidationError("Justificativa não publicada.", code="missing_explanation")
         return items
@@ -77,15 +101,6 @@ class Question(Model):
         except ValidationError:
             return False
         return True
-
-    class Meta:
-        db_table = "questions"
-        constraints = [
-            CheckConstraint(
-                condition=Q(question_type__in=QuestionType.values),
-                name="valid_question_type",
-            ),
-        ]
 
 
 class Alternative(Model):
@@ -150,7 +165,7 @@ class QuestionReview(Model):
     question = ForeignKey(Question, on_delete=CASCADE, related_name="reviews")
     actor = ForeignKey(settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, related_name="+")
     action = CharField(max_length=20, choices=Action.choices)
-    previous_status = CharField(max_length=20, choices=Status.choices, null=True)
+    previous_status = CharField(max_length=20, choices=Status.choices, null=True)  # noqa: DJ001
     new_status = CharField(max_length=20, choices=Status.choices)
     feedback = TextField(blank=True)
     duplicate_of = ForeignKey(Question, on_delete=SET_NULL, null=True, related_name="+")
@@ -170,13 +185,19 @@ class QuestionReport(Model):
 
     question = ForeignKey(Question, on_delete=CASCADE, related_name="reports")
     reported_by = ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, related_name="question_reports",
+        settings.AUTH_USER_MODEL,
+        on_delete=SET_NULL,
+        null=True,
+        related_name="question_reports",
     )
     description = TextField()
     status = CharField(max_length=12, choices=State.choices, default=State.PENDING)
     created_at = DateTimeField(auto_now_add=True)
     reviewed_by = ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=SET_NULL, null=True, related_name="reviewed_reports",
+        settings.AUTH_USER_MODEL,
+        on_delete=SET_NULL,
+        null=True,
+        related_name="reviewed_reports",
     )
     resolution = TextField(blank=True)
     reviewed_at = DateTimeField(null=True)
@@ -184,7 +205,8 @@ class QuestionReport(Model):
     class Meta:
         constraints = [
             UniqueConstraint(
-                fields=["question", "reported_by"], condition=Q(status="pending"),
+                fields=["question", "reported_by"],
+                condition=Q(status="pending"),
                 name="unique_pending_question_report",
             ),
         ]

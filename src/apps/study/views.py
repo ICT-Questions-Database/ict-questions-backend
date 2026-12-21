@@ -7,9 +7,10 @@ from rest_framework.response import Response
 from apps.questions.models import Question
 from apps.questions.permissions import CanConsultQuestions
 from utils.pagination import StandardResultsSetPagination
+
 from .filters import StudyQuestionFilter
-from .queries import study_questions
 from .models import StudyAttempt
+from .queries import study_questions
 from .serializers import StudyAnswerSerializer, StudyAttemptSerializer, StudyQuestionSerializer
 from .services import record_attempt
 
@@ -42,7 +43,9 @@ class AttemptHistoryMixin:
     queryset = StudyAttempt.objects.none()
 
     def get_queryset(self):
-        return StudyAttempt.objects.filter(user=self.request.user).select_related("question_version")
+        return StudyAttempt.objects.filter(user=self.request.user).select_related(
+            "question_version"
+        )
 
 
 class StudyAttemptList(AttemptHistoryMixin, ListAPIView):

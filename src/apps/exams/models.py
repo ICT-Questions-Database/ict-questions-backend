@@ -1,14 +1,15 @@
+from django.conf import settings
 from django.db.models import (
-    Model,
-    ForeignKey,
-    FloatField,
+    CASCADE,
     CharField,
     DateTimeField,
     DurationField,
-    CASCADE,
+    FloatField,
+    ForeignKey,
+    Model,
 )
+
 from apps.questions.models import Question
-from django.conf import settings
 from utils.enums import Level, Track
 
 

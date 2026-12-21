@@ -1,21 +1,25 @@
-from utils.enums import Level, Status, Track
 from django.contrib.auth import get_user_model
-from rest_framework.test import APITestCase, APIClient
 from rest_framework import status
-from apps.questions.models import Question, Alternative
+from rest_framework.test import APIClient, APITestCase
+
+from apps.questions.models import Alternative, Question
+from utils.enums import Level, Status, Track
 
 User = get_user_model()
+
 
 class AlternativeViewSetTests(APITestCase):
     def setUp(self):
         self.client = APIClient()
         self.user = User.objects.create_user(
-            name="student", email="student@example.com",
-            password="pass123", is_active=True
+            name="student", email="student@example.com", password="pass123", is_active=True
         )
         self.staff = User.objects.create_user(
-            name="admin", email="admin@example.com",
-            password="pass123", is_active=True, is_staff=True
+            name="admin",
+            email="admin@example.com",
+            password="pass123",
+            is_active=True,
+            is_staff=True,
         )
 
         self.question = Question.objects.create(
@@ -64,8 +68,10 @@ class AlternativeViewSetTests(APITestCase):
         self.client.force_authenticate(user=self.staff)
         for position in range(2, 5):
             Alternative.objects.create(
-                question=self.question, text=f"Option {position}",
-                is_correct=False, position=position,
+                question=self.question,
+                text=f"Option {position}",
+                is_correct=False,
+                position=position,
             )
         self.assertEqual(self.client.patch(self.detail_url, {"text": "Four"}).status_code, 200)
         self.assertEqual(self.client.post(self.url, self.payload).status_code, 400)
@@ -80,8 +86,14 @@ class AlternativeViewSetTests(APITestCase):
 
         actions = {
             "POST": (lambda: self.client.post(self.url, self.payload), status.HTTP_201_CREATED),
-            "PUT": (lambda: self.client.put(self.detail_url, {**self.payload, "text": "5"}), status.HTTP_200_OK),
-            "PATCH": (lambda: self.client.patch(self.detail_url, {"text": "patched"}), status.HTTP_200_OK),
+            "PUT": (
+                lambda: self.client.put(self.detail_url, {**self.payload, "text": "5"}),
+                status.HTTP_200_OK,
+            ),
+            "PATCH": (
+                lambda: self.client.patch(self.detail_url, {"text": "patched"}),
+                status.HTTP_200_OK,
+            ),
             "DELETE": (lambda: self.client.delete(self.detail_url), status.HTTP_204_NO_CONTENT),
         }
 

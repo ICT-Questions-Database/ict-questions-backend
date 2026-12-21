@@ -1,7 +1,7 @@
+from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
-from django.contrib.auth import get_user_model
 
 from apps.exams.models import ExamAttempt, ExamQuestion
 from apps.questions.models import Question
@@ -56,7 +56,9 @@ class ExamQuestionAPITestCase(APITestCase):
         for user in (self.user, self.admin):
             with self.subTest(user=user.email):
                 self.client.force_authenticate(user=user)
-                self.assertEqual(self.client.post(url, payload).status_code, status.HTTP_403_FORBIDDEN)
+                self.assertEqual(
+                    self.client.post(url, payload).status_code, status.HTTP_403_FORBIDDEN
+                )
         self.assertFalse(ExamQuestion.objects.exists())
         attempt.user = self.admin
         attempt.save()
@@ -81,6 +83,8 @@ class ExamQuestionAPITestCase(APITestCase):
         detail = reverse("examattempt-detail", args=[attempt.pk])
         finish = reverse("examattempt-finish-exam", args=[attempt.pk])
         self.assertEqual(self.client.get(detail).status_code, status.HTTP_404_NOT_FOUND)
-        self.assertEqual(self.client.patch(finish, {"grade": 10}).status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(
+            self.client.patch(finish, {"grade": 10}).status_code, status.HTTP_404_NOT_FOUND
+        )
         attempt.refresh_from_db()
         self.assertIsNone(attempt.end_date)

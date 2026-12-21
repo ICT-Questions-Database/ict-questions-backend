@@ -1,8 +1,8 @@
 from django.contrib import admin
-from django.urls import path, include
-from core import settings
-from drf_spectacular.views import SpectacularSwaggerView, SpectacularAPIView
+from django.urls import include, path
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from core import settings
 
 urlpatterns = [
     path("admin/", admin.site.urls),

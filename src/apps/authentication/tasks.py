@@ -8,6 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.users.models import User
+
 from .recovery import recovery_accounts, recovery_tokens
 from .verification import eligible_recipients, verification_token
 

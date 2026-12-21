@@ -7,6 +7,7 @@ from enum import StrEnum
 from django.core.exceptions import ValidationError
 
 from utils.enums import QuestionType
+
 from .models import Question, QuestionVersion
 
 
@@ -53,7 +54,9 @@ class AnswerKey:
         if not isinstance(selected_alternatives, list) or any(
             type(pk) is not int or pk <= 0 for pk in selected_alternatives
         ):
-            raise ValidationError("Envie uma lista de IDs inteiros positivos.", code="invalid_selection")
+            raise ValidationError(
+                "Envie uma lista de IDs inteiros positivos.", code="invalid_selection"
+            )
         if not selected_alternatives:
             if allow_blank:
                 return Outcome.UNANSWERED

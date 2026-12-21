@@ -2,21 +2,27 @@ import django_filters
 from django.db.models import Exists, OuterRef, Q, Subquery
 
 from utils.enums import Level, QuestionType, Track
+
 from .models import Alternative, Question
 
 
 class QuestionFilter(django_filters.FilterSet):
     track = django_filters.MultipleChoiceFilter(distinct=False, choices=Track.choices)
     level = django_filters.MultipleChoiceFilter(distinct=False, choices=Level.choices)
-    question_type = django_filters.MultipleChoiceFilter(distinct=False, choices=QuestionType.choices)
+    question_type = django_filters.MultipleChoiceFilter(
+        distinct=False, choices=QuestionType.choices
+    )
     has_answer = django_filters.BooleanFilter(field_name="has_answer_key")
     text = django_filters.CharFilter(field_name="text", lookup_expr="icontains")
     search = django_filters.CharFilter(method="search_content", label="Enunciado ou alternativa")
 
     answer_status = django_filters.ChoiceFilter(
         method="filter_answer_status",
-        choices=[("answered", "Já respondidas"), ("unanswered", "Nunca respondidas"),
-                 ("incorrect", "Última resposta incorreta")],
+        choices=[
+            ("answered", "Já respondidas"),
+            ("unanswered", "Nunca respondidas"),
+            ("incorrect", "Última resposta incorreta"),
+        ],
     )
 
     def filter_answer_status(self, queryset, name, value):

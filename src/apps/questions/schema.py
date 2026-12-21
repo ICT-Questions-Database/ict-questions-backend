@@ -1,4 +1,4 @@
-from drf_spectacular.utils import OpenApiResponse, extend_schema_view, extend_schema
+from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 
 from .serializers import ConsultationSerializer, QuestionSerializer
 from .submissions import MultipartSubmissionSerializer, QuestionSubmissionSerializer
@@ -10,7 +10,7 @@ question_schema = extend_schema_view(
             200: ConsultationSerializer(many=True),
             403: OpenApiResponse(description="Simulado em andamento."),
         },
-        description="Consulta por ID crescente. Repita filtros para selecionar vários valores. search busca no enunciado e nas alternativas."
+        description="Consulta por ID crescente. Repita filtros para selecionar vários valores. search busca no enunciado e nas alternativas.",
     ),
     create=extend_schema(
         summary="Create a question",
@@ -36,7 +36,7 @@ question_schema = extend_schema_view(
             403: OpenApiResponse(description="Simulado em andamento."),
             404: OpenApiResponse(description="Questão indisponível."),
         },
-        description="Consulta com gabarito imediato. Sem gabarito, is_correct é nulo."
+        description="Consulta com gabarito imediato. Sem gabarito, is_correct é nulo.",
     ),
 )
 
@@ -87,23 +87,17 @@ ALTERNATIVE_ACCESS = "Staff or the author of a pending, rejected or returned que
 
 alternative_schema = extend_schema_view(
     create=extend_schema(
-        summary="Create an alternative",
-        description=ALTERNATIVE_ACCESS,
-        tags=["alternatives"]
+        summary="Create an alternative", description=ALTERNATIVE_ACCESS, tags=["alternatives"]
     ),
     destroy=extend_schema(
-        summary="Delete an alternative",
-        description=ALTERNATIVE_ACCESS,
-        tags=["alternatives"]
+        summary="Delete an alternative", description=ALTERNATIVE_ACCESS, tags=["alternatives"]
     ),
     update=extend_schema(
-        summary="Update an alternative",
-        description=ALTERNATIVE_ACCESS,
-        tags=["alternatives"]
+        summary="Update an alternative", description=ALTERNATIVE_ACCESS, tags=["alternatives"]
     ),
     partial_update=extend_schema(
         summary="Partially update an alternative",
         description=ALTERNATIVE_ACCESS,
-        tags=["alternatives"]
+        tags=["alternatives"],
     ),
 )

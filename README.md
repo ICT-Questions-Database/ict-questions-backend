@@ -410,3 +410,60 @@ As migrations `questions.0013` a `questions.0015` dependem de `study.0004`. Elas
 A publicação calcula `QuestionVersion.is_eligible_for_study` para cada versão nova. A elegibilidade exige formato e gabarito válidos e justificativa publicada para cada item correto. A importação em lote grava questões, alternativas, evidências e, quando aprovadas, versões e eventos de aprovação na mesma transação. Aprovar o lote sem justificativas libera somente a consulta.
 
 A reversão até `study.0001` restaura as cópias individuais. Reverter também `questions.0012` remove a tabela de versões, inclusive versões sem tentativas. As rotas legadas de simulados continuam inalteradas.
+
+## Integração contínua do backend
+
+O workflow [Backend CI](.github/workflows/ci.yml) roda em pull requests destinados a
+`develop` e `main` e em pushes nessas branches. Um novo envio ao mesmo PR cancela
+a execução anterior. Os três jobs rodam em paralelo.
+
+- **Code Quality** verifica lint e formatação com Ruff. As migrations ficam fora do Ruff.
+- **Django Checks** verifica a configuração, alterações de modelos sem migration
+  e a geração do OpenAPI. Avisos do gerador de schema também falham o job.
+- **Tests** executa a suíte, mostra a cobertura no resumo e guarda `coverage.xml`
+  por sete dias. A cobertura inclui ramificações e ainda não tem limite mínimo.
+
+Os dois jobs Django usam instâncias independentes de PostgreSQL 17, e-mail em
+memória e configurações descartáveis. O workflow não requer secrets de produção
+e não realiza deploy.
+
+### Verificação local
+
+Na raiz, use o Python indicado em `.python-version` e instale as dependências com uv.
+
+```bash
+uv sync --locked
+uv run --no-sync ruff check .
+uv run --no-sync ruff format --check .
+```
+
+Para verificar os arquivos antes de cada commit, instale o hook opcional.
+Ele apenas verifica os arquivos. Para formatar, use `uv run --no-sync ruff format .`.
+
+```bash
+uv run --no-sync pre-commit install
+uv run --no-sync pre-commit run --all-files
+```
+
+Para reproduzir os checks Django, configure o `.env` na raiz com um PostgreSQL
+de desenvolvimento cujo usuário possa criar o banco de testes. Execute em `src`
+para garantir a descoberta da suíte e use o arquivo de configuração da raiz.
+
+```bash
+cd src
+uv run --no-sync --env-file ../.env python manage.py check
+uv run --no-sync --env-file ../.env python manage.py makemigrations --check --dry-run
+uv run --no-sync --env-file ../.env python manage.py spectacular --validate --fail-on-warn --file /dev/null
+export COVERAGE_RCFILE=../pyproject.toml
+uv run --no-sync --env-file ../.env coverage run manage.py test --noinput
+uv run --no-sync coverage report
+uv run --no-sync coverage xml -o ../coverage.xml
+cd ..
+```
+
+### Proteção das branches
+
+Após a primeira execução no GitHub, configure uma regra de proteção para
+`develop` e `main` em Settings → Rules → Rulesets. Para exigir as verificações
+antes do merge, habilite a exigência de pull request e de status checks e
+selecione `Code Quality`, `Django Checks` e `Tests` do GitHub Actions.

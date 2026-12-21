@@ -1,6 +1,7 @@
-from rest_framework.test import APITestCase
-from rest_framework import status
 from django.urls import reverse
+from rest_framework import status
+from rest_framework.test import APITestCase
+
 from apps.users.models import User
 
 
@@ -121,7 +122,9 @@ class AuthTests(APITestCase):
         access = self._login().data["tokens"]["access"]
 
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
-        response = self.client.post(self.logout_url, {"refresh_token": "not-a-token"}, format="json")
+        response = self.client.post(
+            self.logout_url, {"refresh_token": "not-a-token"}, format="json"
+        )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_logout_rejects_token_from_another_user(self):
@@ -135,9 +138,9 @@ class AuthTests(APITestCase):
             password="password123",
             is_active=True,
         )
-        attacker_access = self._login(
-            email="attacker@example.com", password="password123"
-        ).data["tokens"]["access"]
+        attacker_access = self._login(email="attacker@example.com", password="password123").data[
+            "tokens"
+        ]["access"]
 
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {attacker_access}")
         response = self.client.post(
@@ -148,9 +151,14 @@ class AuthTests(APITestCase):
 
     def test_registration_uses_configured_password_policy(self):
         for password in ("12345678", "nocapitals!458", "NoSymbols456"):
-            response = self.client.post(self.register_url, {
-                "name": "New", "email": "new@example.org", "password": password,
-            })
+            response = self.client.post(
+                self.register_url,
+                {
+                    "name": "New",
+                    "email": "new@example.org",
+                    "password": password,
+                },
+            )
             self.assertEqual(response.status_code, 400)
         self.assertFalse(User.objects.filter(email="new@example.org").exists())
 

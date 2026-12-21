@@ -1,6 +1,12 @@
 from django.urls import path
 
-from .views import StudyAnswerView, StudyAttemptDetail, StudyAttemptList, StudyQuestionDetail, StudyQuestionList
+from .views import (
+    StudyAnswerView,
+    StudyAttemptDetail,
+    StudyAttemptList,
+    StudyQuestionDetail,
+    StudyQuestionList,
+)
 
 urlpatterns = [
     path("questions/", StudyQuestionList.as_view(), name="study-question-list"),

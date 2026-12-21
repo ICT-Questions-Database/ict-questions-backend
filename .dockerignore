@@ -53,6 +53,8 @@ pip-delete-this-directory.txt
 htmlcov/
 .tox/
 .coverage
+**/.coverage
+.ruff_cache/
 .cache
 nosetests.xml
 coverage.xml
@@ -72,6 +74,7 @@ target/
 
 # Virtual environment
 .env
+.env.docker
 .venv/
 venv/
 

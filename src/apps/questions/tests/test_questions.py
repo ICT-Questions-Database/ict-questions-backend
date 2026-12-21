@@ -1,9 +1,10 @@
-from utils.enums import Level, Status, Track
 from django.contrib.auth import get_user_model
 from django.urls import reverse
-from rest_framework.test import APITestCase, APIClient
 from rest_framework import status
+from rest_framework.test import APIClient, APITestCase
+
 from apps.questions.models import Question
+from utils.enums import Level, Status, Track
 
 User = get_user_model()
 
@@ -12,12 +13,14 @@ class QuestionViewSetTests(APITestCase):
     def setUp(self):
         self.client = APIClient()
         self.user = User.objects.create_user(
-            name="student", email="student@example.com",
-            password="pass123", is_active=True
+            name="student", email="student@example.com", password="pass123", is_active=True
         )
         self.staff = User.objects.create_user(
-            name="admin", email="admin@example.com",
-            password="pass123", is_active=True, is_staff=True
+            name="admin",
+            email="admin@example.com",
+            password="pass123",
+            is_active=True,
+            is_staff=True,
         )
         self.url = "/api/v1/questions/"
 
@@ -48,18 +51,25 @@ class QuestionViewSetTests(APITestCase):
 
     def test_content_requires_authentication(self):
         for url in (
-            self.url, self.detail_url, reverse("my-pending-questions-list"),
-            reverse("review-questions-list"), reverse("examattempt-list"),
+            self.url,
+            self.detail_url,
+            reverse("my-pending-questions-list"),
+            reverse("review-questions-list"),
+            reverse("examattempt-list"),
             reverse("examquestion-list"),
         ):
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, status.HTTP_401_UNAUTHORIZED)
         for url in (
-            self.url, reverse("alternatives-list"), reverse("examattempt-start-exam"),
+            self.url,
+            reverse("alternatives-list"),
+            reverse("examattempt-start-exam"),
             reverse("examquestion-list"),
         ):
             with self.subTest(url=url):
-                self.assertEqual(self.client.post(url, {}).status_code, status.HTTP_401_UNAUTHORIZED)
+                self.assertEqual(
+                    self.client.post(url, {}).status_code, status.HTTP_401_UNAUTHORIZED
+                )
 
     def test_list_excludes_pending_questions(self):
         self.auth_as(self.user)
@@ -119,8 +129,10 @@ class QuestionViewSetTests(APITestCase):
     def test_user_submits_pending_question(self):
         self.auth_as(self.user)
         self.payload.update(
-            submitted_by=self.staff.pk, reviewed_by=self.staff.pk,
-            reviewed_at="2026-01-01T00:00:00Z", status=Status.APPROVED,
+            submitted_by=self.staff.pk,
+            reviewed_by=self.staff.pk,
+            reviewed_at="2026-01-01T00:00:00Z",
+            status=Status.APPROVED,
         )
         res = self.client.post(self.url, self.payload)
         self.assertEqual(res.status_code, status.HTTP_201_CREATED)

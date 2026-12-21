@@ -50,9 +50,15 @@ class QuestionFormatAPITests(APITestCase):
         self.payload = {"text": "Example", "level": "hcia", "track": "cloud"}
 
     def test_boolean_options_and_unknown_key(self):
-        response = self.client.post(self.url, {
-            **self.payload, "question_type": "true_false", "has_answer_key": False,
-        }, format="json")
+        response = self.client.post(
+            self.url,
+            {
+                **self.payload,
+                "question_type": "true_false",
+                "has_answer_key": False,
+            },
+            format="json",
+        )
         self.assertEqual(response.status_code, 201)
         options = response.data["alternatives"]
         self.assertEqual([(x["position"], x["text"]) for x in options], [(1, "True"), (2, "False")])
@@ -62,9 +68,15 @@ class QuestionFormatAPITests(APITestCase):
         self.assertFalse(Alternative.objects.filter(is_correct=True).exists())
 
     def test_legacy_input_and_response(self):
-        response = self.client.post(self.url, {
-            **self.payload, "has_answer": True, "has_multiple_answers": True,
-        }, format="json")
+        response = self.client.post(
+            self.url,
+            {
+                **self.payload,
+                "has_answer": True,
+                "has_multiple_answers": True,
+            },
+            format="json",
+        )
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["question_type"], "multiple_answer")
         self.assertTrue(response.data["has_answer_key"])
@@ -74,10 +86,14 @@ class QuestionFormatAPITests(APITestCase):
     def test_format_and_key_filters(self):
         for kind in QuestionType.values:
             Question.objects.create(
-                **self.payload, question_type=kind, status=Status.APPROVED,
+                **self.payload,
+                question_type=kind,
+                status=Status.APPROVED,
                 has_answer_key=kind != QuestionType.TRUE_FALSE,
             )
-        response = self.client.get(self.url, {"question_type": ["single_answer", "multiple_answer"]})
+        response = self.client.get(
+            self.url, {"question_type": ["single_answer", "multiple_answer"]}
+        )
         self.assertEqual(response.data["count"], 2)
         for field in ("has_answer", "has_answer_key"):
             response = self.client.get(self.url, {field: "false"})
@@ -86,5 +102,10 @@ class QuestionFormatAPITests(APITestCase):
 
     def test_reject_invalid_type_and_weight(self):
         for changes in ({"question_type": "unknown"}, {"weight": 0}, {"weight": -1}):
-            payload = {**self.payload, "question_type": "single_answer", "has_answer_key": True, **changes}
+            payload = {
+                **self.payload,
+                "question_type": "single_answer",
+                "has_answer_key": True,
+                **changes,
+            }
             self.assertEqual(self.client.post(self.url, payload, format="json").status_code, 400)

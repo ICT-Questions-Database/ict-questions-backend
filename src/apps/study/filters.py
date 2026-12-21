@@ -1,6 +1,6 @@
 import django_filters
 from django.db.models import CharField, Value
-from django.db.models.functions import Cast, Concat, MD5
+from django.db.models.functions import MD5, Cast, Concat
 
 from apps.questions.filters import QuestionFilter
 

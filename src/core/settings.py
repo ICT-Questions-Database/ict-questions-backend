@@ -1,7 +1,7 @@
-from pathlib import Path
 from datetime import timedelta
-import environ
+from pathlib import Path
 
+import environ
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -12,7 +12,7 @@ environ.Env.read_env(BASE_DIR / ".env")
 
 SYSTEM_NAME = "ICT-Questions"
 API_MAJOR = "v1"
-API_VERSION= "1.0"
+API_VERSION = "1.0"
 
 
 # SECURITY WARNING: keep the secret key used in production secret!
@@ -126,12 +126,8 @@ AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
     },
-    {   
-        "NAME": "apps.users.validators.SpecialCharacterValidator"
-    },
-    {   
-        "NAME": "apps.users.validators.CapitalLetterValidator"
-    },
+    {"NAME": "apps.users.validators.SpecialCharacterValidator"},
+    {"NAME": "apps.users.validators.CapitalLetterValidator"},
 ]
 
 

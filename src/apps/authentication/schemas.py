@@ -1,12 +1,13 @@
 from drf_spectacular.contrib.rest_framework_simplejwt import SimpleJWTScheme
-from rest_framework.serializers import Serializer, CharField
 from drf_spectacular.utils import (
     OpenApiResponse,
-    extend_schema_view,
     extend_schema,
+    extend_schema_view,
 )
-from utils.serializers import MessageResponseSerializer
+from rest_framework.serializers import CharField, Serializer
+
 from apps.users.serializers import UserSerializer
+from utils.serializers import MessageResponseSerializer
 
 
 class TokenPairSerializer(Serializer):
@@ -62,7 +63,10 @@ verify_email_schema = extend_schema_view(
     post=extend_schema(
         summary="Confirma o e-mail com o código recebido",
         description="Consome o código uma única vez. A conta continua aguardando aprovação.",
-        responses={200: MessageResponseSerializer, 400: OpenApiResponse(description="Código inválido ou expirado")},
+        responses={
+            200: MessageResponseSerializer,
+            400: OpenApiResponse(description="Código inválido ou expirado"),
+        },
     )
 )
 

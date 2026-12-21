@@ -15,6 +15,7 @@ WORKDIR /app/
 COPY pyproject.toml uv.lock ./
 COPY ./src ./src
 
+ENV UV_NO_DEV=1
 RUN uv sync --locked
 
 CMD ["sh", "-c", "uv run src/manage.py makemigrations && uv run src/manage.py migrate && uv run src/manage.py runserver 0.0.0.0:8001"]

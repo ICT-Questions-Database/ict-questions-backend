@@ -1,0 +1,123 @@
+name: Backend CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  quality:
+    name: Code Quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          version: "0.9.26"
+          enable-cache: true
+      - run: uv sync --locked --only-dev
+      - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync ruff format --check .
+
+  checks:
+    name: Django Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SECRET_KEY: ci-only-disposable-key-for-isolated-django-test-runners
+      DEBUG: "False"
+      ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+      CONTACT_EMAIL: ci@example.org
+      EMAIL_BACKEND: django.core.mail.backends.locmem.EmailBackend
+      CELERY_BROKER_URL: memory://
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ci-only
+      POSTGRES_DB: postgres
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -h 127.0.0.1"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          version: "0.9.26"
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run --no-sync python manage.py check
+        working-directory: src
+      - run: uv run --no-sync python manage.py makemigrations --check --dry-run
+        working-directory: src
+      - run: uv run --no-sync python manage.py spectacular --validate --fail-on-warn --file /dev/null
+        working-directory: src
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SECRET_KEY: ci-only-disposable-key-for-isolated-django-test-runners
+      DEBUG: "False"
+      ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+      CONTACT_EMAIL: ci@example.org
+      EMAIL_BACKEND: django.core.mail.backends.locmem.EmailBackend
+      CELERY_BROKER_URL: memory://
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ci-only
+      POSTGRES_DB: postgres
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -h 127.0.0.1"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          version: "0.9.26"
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Run tests and report coverage
+        working-directory: src
+        env:
+          COVERAGE_RCFILE: ../pyproject.toml
+        run: |
+          uv run --no-sync coverage run manage.py test --noinput
+          uv run --no-sync coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+          uv run --no-sync coverage xml -o ../coverage.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: coverage
+          path: coverage.xml
+          if-no-files-found: error
+          retention-days: 7

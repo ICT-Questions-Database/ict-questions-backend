@@ -12,8 +12,12 @@ class QuestionReportTests(APITestCase):
         self.other = User.objects.create_user(email="other@example.org", is_active=True)
         self.admin = User.objects.create_superuser(email="admin@example.org")
         self.question = Question.objects.create(
-            text="TCP?", status=Status.APPROVED, track="network", level="hcia",
-            question_type="true_false", has_answer_key=False,
+            text="TCP?",
+            status=Status.APPROVED,
+            track="network",
+            level="hcia",
+            question_type="true_false",
+            has_answer_key=False,
         )
         self.url = reverse("questions-report", args=[self.question.pk])
         self.queue = reverse("question-reports-list")
@@ -65,7 +69,11 @@ class QuestionReportTests(APITestCase):
         self.client.force_authenticate(self.admin)
         self.assertEqual(self.client.get(self.queue).data["count"], 1)
         self.assertEqual(self.client.get(self.queue, {"status": "invalid"}).status_code, 400)
-        for data in ({"status": "pending", "resolution": "x"}, {"status": "resolved"}, {"resolution": "x"}):
+        for data in (
+            {"status": "pending", "resolution": "x"},
+            {"status": "resolved"},
+            {"resolution": "x"},
+        ):
             self.assertEqual(self.client.post(self.resolve, data).status_code, 400)
         result = self.client.post(self.resolve, self.decision)
         self.assertEqual(result.status_code, 200, result.data)

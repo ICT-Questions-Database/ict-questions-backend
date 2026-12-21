@@ -18,3 +18,31 @@ dependencies = [
     "psycopg2-binary>=2.9.10",
     "python-dotenv>=1.1.1",
 ]
+
+[dependency-groups]
+dev = [
+    "coverage>=7.18.0",
+    "pre-commit>=4.7.0",
+    "ruff>=0.17.8",
+]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = ["src"]
+extend-exclude = ["**/migrations/**"]
+force-exclude = true
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "C4", "DJ", "RUF"]
+# Allow framework class attributes, default model representations and list concatenation.
+ignore = ["RUF012", "DJ008", "RUF005"]
+
+[tool.coverage.run]
+branch = true
+relative_files = true
+source = ["."]
+omit = [
+    "manage.py", "*/migrations/*", "*/tests/*", "*/tests.py", "*/test_*.py",
+    "core/asgi.py", "core/wsgi.py",
+]
