@@ -146,6 +146,9 @@ USE_TZ = True
 CELERY_BROKER_URL = env("CELERY_BROKER_URL")
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_TRACK_STARTED = True
+CELERY_BEAT_SCHEDULE = {
+    "expire-exams": {"task": "apps.exams.tasks.expire_exams", "schedule": 30.0},
+}
 
 # Email
 EMAIL_VERIFICATION_TTL_SECONDS = env.int("EMAIL_VERIFICATION_TTL_SECONDS", default=86400)
