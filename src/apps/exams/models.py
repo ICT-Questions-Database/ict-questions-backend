@@ -15,6 +15,15 @@ from utils.enums import Level, QuestionType, Track
 
 
 class ExamAttempt(Model):
+    class Closure(models.TextChoices):
+        FINISHED = "finished"
+        EXPIRED = "expired"
+        ABANDONED = "abandoned"
+
+    closure = CharField(
+        max_length=10, choices=Closure.choices, blank=True, default="", editable=False
+    )
+    result = models.JSONField(null=True, editable=False)
     configuration_snapshot = models.JSONField(null=True, editable=False)
     deadline = DateTimeField(null=True, editable=False)
     user = ForeignKey(settings.AUTH_USER_MODEL, on_delete=CASCADE)
@@ -28,6 +37,13 @@ class ExamAttempt(Model):
 
     class Meta:
         db_table = "exam_attempts"
+        indexes = [
+            models.Index(
+                fields=["deadline"],
+                condition=models.Q(configuration_snapshot__isnull=False, end_date__isnull=True),
+                name="pending_exam_deadline",
+            )
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["user"],

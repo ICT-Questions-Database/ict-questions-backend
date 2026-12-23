@@ -62,17 +62,18 @@ class ExamItemSerializer(serializers.ModelSerializer):
             "flagged",
         ]
 
-    def to_representation(self, instance):
+    def item_data(self, instance):
         content = instance.question_version.content
         options = {option["id"]: option for option in content["alternatives"]}
-        return super().to_representation(
-            {
-                "id": instance.pk,
-                "position": instance.position,
-                "question_type": content["question_type"],
-                "text": content["text"],
-                "alternatives": [options[pk] for pk in instance.alternative_order],
-                "selected_alternatives": instance.selected_alternatives,
-                "flagged": instance.flagged,
-            }
-        )
+        return {
+            "id": instance.pk,
+            "position": instance.position,
+            "text": content["text"],
+            "question_type": content["question_type"],
+            "alternatives": [options[pk] for pk in instance.alternative_order],
+            "selected_alternatives": instance.selected_alternatives,
+            "flagged": instance.flagged,
+        }
+
+    def to_representation(self, instance):
+        return super().to_representation(self.item_data(instance))

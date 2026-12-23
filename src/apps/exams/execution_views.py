@@ -1,10 +1,13 @@
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
-from rest_framework.generics import get_object_or_404
+from rest_framework.generics import ListAPIView, get_object_or_404
 from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from utils.pagination import StandardResultsSetPagination
+
+from .closure import expire_due, generated_attempts
 from .execution import items_for, open_attempts, require_time, update_item
 from .execution_serializers import (
     ActiveExamSerializer,
@@ -14,10 +17,24 @@ from .execution_serializers import (
     StartInput,
 )
 from .generation import InsufficientQuestions, generate_exam
+from .results import HistorySerializer
 from .serializers import ExamAvailabilitySerializer
 
 
-class StartExam(APIView):
+class ExamCollection(ListAPIView):
+    serializer_class = HistorySerializer
+    pagination_class = StandardResultsSetPagination
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return generated_attempts().none()
+        expire_due(user=self.request.user)
+        return (
+            generated_attempts()
+            .filter(user=self.request.user, end_date__isnull=False)
+            .order_by("-end_date", "-pk")
+        )
+
     parser_classes = [JSONParser]
 
     @extend_schema(

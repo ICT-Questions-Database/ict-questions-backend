@@ -62,7 +62,7 @@ services:
     container_name: ict-worker
     build:
       context: .
-    command: sh -c "cd src && uv run celery -A core.celery worker --loglevel=info"
+    command: sh -c "cd src && uv run python -m celery -A core.celery worker --loglevel=info"
     depends_on:
       postgres:
         condition: service_healthy
@@ -72,6 +72,17 @@ services:
       - ./.env.docker
     environment:
       TZ: America/Sao_Paulo
+    networks:
+      - ict-network
+
+  beat:
+    build: .
+    command: sh -c "cd src && uv run python -m celery -A core.celery beat --loglevel=info --schedule=/tmp/celerybeat-schedule"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    env_file:
+      - ./.env.docker
     networks:
       - ict-network
 

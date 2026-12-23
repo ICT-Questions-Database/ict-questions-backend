@@ -38,9 +38,14 @@ class ExamAttemptAPITestCase(APITestCase):
 
         response = self.client.patch(url, payload, format="json")
 
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        attempt.refresh_from_db()
+        self.assertIsNone(attempt.end_date)
+        response = self.client.patch(url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         attempt.refresh_from_db()
-        self.assertEqual(attempt.grade, 8.5)
+        self.assertEqual(attempt.grade, 0)
+        self.assertEqual(self.client.patch(url).data, response.data)
         self.assertIsNotNone(attempt.end_date)
         self.assertIsNotNone(attempt.duration)
 

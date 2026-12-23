@@ -8,26 +8,13 @@ from rest_framework.generics import get_object_or_404
 from apps.questions.grading import AnswerKey
 from utils.errors import GenericError
 
-from .models import ExamAttempt, ExamQuestion
-
-
-def open_attempts(user):
-    return ExamAttempt.objects.filter(
-        user=user, configuration_snapshot__isnull=False, end_date__isnull=True
-    )
+from .closure import close_locked, items_for, open_attempts
+from .models import ExamAttempt
 
 
 def require_time(attempt):
     if attempt.deadline is None or timezone.now() >= attempt.deadline:
         raise GenericError(409, "O prazo do simulado terminou.", "exam_expired")
-
-
-def items_for(attempt):
-    return (
-        ExamQuestion.objects.filter(exam_attempt=attempt)
-        .select_related("question_version")
-        .order_by("position")
-    )
 
 
 @transaction.atomic
@@ -63,12 +50,4 @@ def prepare_exam_start(user):
         return
     if previous.deadline is None or previous.deadline > timezone.now():
         raise GenericError(409, "Já existe um simulado em andamento.", "active_exam")
-    previous.grade = sum(
-        AnswerKey.from_version(item.question_version)
-        .grade(item.selected_alternatives, allow_blank=True)
-        .points(item.points)
-        for item in items_for(previous)
-    )
-    previous.end_date = previous.deadline
-    previous.duration = previous.deadline - previous.start_date
-    previous.save(update_fields=["grade", "end_date", "duration"])
+    close_locked(previous)

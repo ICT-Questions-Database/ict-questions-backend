@@ -520,6 +520,46 @@ Durante a prova, ficam bloqueados consulta, estudo, histórico detalhado de estu
 submissões próprias, evidências, alternativas e revisão administrativa que
 possam revelar soluções. No prazo ou depois dele, o servidor recusa alterações
 com 409 enquanto a tentativa ainda estiver aberta e libera o acesso às soluções.
-Um novo início bem-sucedido encerra e corrige a tentativa vencida usando o prazo
-original. Finalização manual, abandono e processamento automático em segundo
-plano ainda estão em desenvolvimento.
+
+### Encerramento e revisão
+
+As rotas abaixo são relativas a `/api/v1/exams/` e exigem autenticação.
+Somente o dono da tentativa tem acesso.
+
+| Método e rota | Comportamento |
+|---|---|
+| `POST {exam_id}/finish/` | Finaliza e corrige o que foi salvo. Envie sem corpo. |
+| `POST {exam_id}/abandon/` | Abandona antes do prazo, sem nota nem revisão. Envie sem corpo. |
+| `GET /api/v1/exams/` | Histórico paginado de provas geradas encerradas, da mais recente para a mais antiga. |
+| `GET {exam_id}/results/` | Nota, aprovação, início, fim, duração, totais e desempenho por tipo. |
+| `GET {exam_id}/review/` | Revisão completa ordenada com respostas, gabaritos e explicações publicadas. |
+| `GET {exam_id}/review/{item_id}/` | Revisão de um item da prova. |
+
+A resposta de encerramento inclui `closure` com `finished`, `abandoned` ou
+`expired`. Repetir uma ação de encerramento devolve o estado já registrado.
+A partir do prazo, até um pedido de abandono resulta em expiração. Nesse caso,
+o tempo utilizado termina no prazo original. O histórico de abandonos retorna
+`score` e `passed` nulos. A revisão de qualquer prova fica bloqueada durante
+um simulado ativo. As evidências administrativas não fazem parte da revisão.
+
+Em `results/`, o objeto `result` inclui `score`, `possible`, `passed`, `total`,
+`correct`, `unanswered` e `blocks`. Os pontos são strings decimais. O servidor
+usa a versão de cada questão, os pesos e a nota mínima salvos no início.
+A múltipla escolha exige o conjunto correto completo. O endpoint legado de
+encerramento também passou a rejeitar dados no corpo e preserva a nota existente.
+
+### Expiração automática
+
+O Compose inicia um worker e uma instância do Celery Beat. Em execução local,
+configure o broker no arquivo de ambiente e execute em terminais separados
+a partir de `src/`, com as migrations aplicadas.
+
+```bash
+uv run --env-file ../.env python -m celery -A core.celery worker --loglevel=info
+uv run --env-file ../.env python -m celery -A core.celery beat --loglevel=info --schedule=/tmp/ict-celerybeat
+```
+
+Mantenha apenas um agendador por ambiente. A cada 30 segundos, a tarefa busca
+até 100 tentativas vencidas. O prazo vale mesmo com o worker indisponível.
+O histórico, a consulta do resultado ou da revisão, o encerramento explícito
+e o início de outra prova também processam expirações pendentes do usuário.
